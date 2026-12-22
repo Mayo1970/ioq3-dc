@@ -112,10 +112,11 @@ static char *commands[] = {
     "+scores", "messagemode", "messagemode2", "messagemode3", "messagemode4"
 };
 
-// Preset 1 of the console: { key, binding number }.
+// Twin-stick layout for PC gamepads, not a console preset: { key, binding number }.
 static const int padBinds[][2] = {
-    { 196, 6 }, { 191, 7 }, { 195, 11 }, { 192, 12 }, { 198, 2 }, { 199, 14 }, { 202, 4 }, { 203, 5 },
-    { 200, 8 }, { 201, 9 }, { 183, 17 }, { 184, 18 }, { 186, 29 }, { 185, 15 }
+    { 200, 6 }, { 201, 7 }, { 202, 11 }, { 203, 12 }, { 187, 8 }, { 188, 9 }, { 189, 4 }, { 190, 5 },
+    { 199, 14 }, { 198, 19 }, { 191, 2 }, { 192, 3 }, { 195, 15 }, { 193, 18 }, { 194, 17 },
+    { 183, 17 }, { 184, 18 }, { 197, 29 }
 };
 
 void trap_Error(const char *string) Q_NO_RETURN;

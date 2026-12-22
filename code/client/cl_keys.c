@@ -1307,6 +1307,12 @@ void CL_KeyDownEvent( int key, unsigned time )
 		}
 	}
 
+	// any gamepad button skips a movie, but not the sticks and triggers
+	if ( clc.state == CA_CINEMATIC && Key_GetCatcher( ) == 0 && key >= K_PAD0_A && key <= K_PAD3_LAST
+		&& ( key >= K_PAD1_A ? ( key - K_PAD1_A ) % PAD_NUM_KEYS : key - K_PAD0_A ) <= K_PAD0_DPAD_RIGHT - K_PAD0_A ) {
+		key = K_ESCAPE;
+	}
+
 	// escape is always handled special
 	if ( key == K_ESCAPE ) {
 		if ( Key_GetCatcher( ) & KEYCATCH_MESSAGE ) {
@@ -1330,6 +1336,10 @@ void CL_KeyDownEvent( int key, unsigned time )
 #else
 				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME );
 #endif
+			}
+			else if ( clc.state == CA_CINEMATIC ) {
+				// the menu opens in the next frame if no other movie follows
+				CL_Disconnect_f();
 			}
 			else if ( clc.state != CA_DISCONNECTED ) {
 				CL_Disconnect_f();

@@ -12,6 +12,7 @@ from pathlib import Path
 DATA_TRACKS = (3, 20)
 MUSIC_TRACKS = range(4, 20)
 PREFIX = 'QUAKE3/BASEQ3/'
+MOVIES = 'QUAKE3/INTRO/'
 # The title tube; the ui makes the texture coordinates of textures/sfx2/p_tube_1 itself.
 TUBE = b'''
 dc_tube
@@ -163,6 +164,12 @@ def main():
     write_music(Path(sys.argv[1]), out)
     count, bots = 0, False
     for name, lba, size in walk(tracks):
+        if name.startswith(MOVIES) and name.endswith('.SFD'):
+            path = out / 'video' / name[len(MOVIES):].lower()
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(extent(tracks, lba, size))
+            count += 1
+            continue
         if not name.startswith(PREFIX):
             continue
         rel, data = name[len(PREFIX):].lower(), extent(tracks, lba, size)

@@ -52,6 +52,13 @@ char	*com_argv[MAX_NUM_ARGVS+1];
 
 jmp_buf abortframe;		// an ERR_DROP occurred, exit the entire frame
 
+// Com_Error frees the game DLLs first, so longjmp must not unwind their frames. No frame = no unwind.
+#if defined(_MSC_VER) && defined(_M_X64)
+#define DISABLE_UNWIND( buf )	( ( (_JUMP_BUFFER *)( buf ) )->Frame = 0 )
+#else
+#define DISABLE_UNWIND( buf )
+#endif
+
 
 FILE *debuglogfile;
 static fileHandle_t pipefile;
@@ -2675,6 +2682,7 @@ void Com_Init( char *commandLine ) {
 	if ( setjmp (abortframe) ) {
 		Sys_Error ("Error during initialization");
 	}
+	DISABLE_UNWIND( abortframe );
 
 	// Clear queues
 	Com_Memset( &eventQueue[ 0 ], 0, MAX_QUEUED_EVENTS * sizeof( sysEvent_t ) );
@@ -2837,7 +2845,11 @@ void Com_Init( char *commandLine ) {
 	// add + commands from command line
 	if ( !Com_AddStartupCommands() ) {
 		// if the user didn't give any commands, run default action
-		if ( !com_dedicated->integer ) {
+		// the Dreamcast disc plays its three movies at each start
+		if ( !com_dedicated->integer && FS_ReadFile( "video/idlogo.sfd", NULL ) > 0 ) {
+			Cbuf_AddText( "cinematic idlogo.sfd\n" );
+			Cvar_Set( "nextmap", "cinematic raster.sfd; set nextmap cinematic idintro.sfd" );
+		} else if ( !com_dedicated->integer ) {
 #ifdef CINEMATICS_LOGO
 			Cbuf_AddText ("cinematic " CINEMATICS_LOGO "\n");
 #endif
@@ -3101,6 +3113,7 @@ void Com_Frame( void ) {
 	if ( setjmp (abortframe) ) {
 		return;			// an ERR_DROP was thrown
 	}
+	DISABLE_UNWIND( abortframe );
 
 	timeBeforeFirstEvents =0;
 	timeBeforeServer =0;

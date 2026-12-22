@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "client.h"
 #include "snd_local.h"
+#include "cl_sfd.h"
 
 #define MAXSIZE				8
 #define MINSIZE				4
@@ -125,6 +126,7 @@ typedef struct {
 	int					playonwalls;
 	byte*				buf;
 	long				drawX, drawY;
+	sfd_t				*sfd;
 } cin_cache;
 
 static cinematics_t		cin;
@@ -1277,6 +1279,11 @@ static void RoQShutdown( void ) {
 	Com_DPrintf("finished cinematic\n");
 	cinTable[currentHandle].status = FMV_IDLE;
 
+	if (cinTable[currentHandle].sfd) {
+		SFD_Close( cinTable[currentHandle].sfd );
+		cinTable[currentHandle].sfd = NULL;
+	}
+
 	if (cinTable[currentHandle].iFile) {
 		FS_FCloseFile( cinTable[currentHandle].iFile );
 		cinTable[currentHandle].iFile = 0;
@@ -1326,6 +1333,37 @@ e_status CIN_StopCinematic(int handle) {
 	return FMV_EOF;
 }
 
+static e_status CIN_RunSFD( cin_cache *c ) {
+	int		thisTime = CL_ScaledMilliseconds();
+	int		width, height;
+
+	// after a long stop, continue from the same place
+	if ( thisTime - c->lastTime > 250 ) {
+		c->startTime += thisTime - c->lastTime;
+	}
+	c->lastTime = thisTime;
+
+	if ( SFD_Run( c->sfd, thisTime - c->startTime, c->silent, c->buf, &c->dirty ) ) {
+		return c->status;
+	}
+	if ( c->holdAtEnd ) {
+		c->status = FMV_IDLE;
+		return c->status;
+	}
+	if ( c->looping ) {
+		SFD_Close( c->sfd );
+		FS_Seek( c->iFile, 0, FS_SEEK_SET );
+		c->sfd = SFD_Open( c->iFile, &width, &height );
+		c->startTime = thisTime;
+		if ( c->sfd ) {
+			return c->status;
+		}
+	}
+	c->status = FMV_EOF;
+	RoQShutdown();
+	return FMV_EOF;
+}
+
 /*
 ==================
 CIN_RunCinematic
@@ -1342,7 +1380,7 @@ e_status CIN_RunCinematic (int handle)
 
 	if (handle < 0 || handle>= MAX_VIDEO_HANDLES || cinTable[handle].status == FMV_EOF) return FMV_EOF;
 
-	if (cin.currentHandle != handle) {
+	if (cin.currentHandle != handle && !cinTable[handle].sfd) {
 		currentHandle = handle;
 		cin.currentHandle = currentHandle;
 		cinTable[currentHandle].status = FMV_EOF;
@@ -1364,6 +1402,10 @@ e_status CIN_RunCinematic (int handle)
 
 	if (cinTable[currentHandle].status == FMV_IDLE) {
 		return cinTable[currentHandle].status;
+	}
+
+	if (cinTable[currentHandle].sfd) {
+		return CIN_RunSFD( &cinTable[currentHandle] );
 	}
 
 	thisTime = CL_ScaledMilliseconds();
@@ -1464,13 +1506,22 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	}
 
 	initRoQ();
-					
+
+	if (COM_CompareExtension( name, ".sfd" )) {
+		cinTable[currentHandle].sfd = SFD_Open( cinTable[currentHandle].iFile,
+			&cinTable[currentHandle].CIN_WIDTH, &cinTable[currentHandle].CIN_HEIGHT );
+		cinTable[currentHandle].drawX = cinTable[currentHandle].CIN_WIDTH;
+		cinTable[currentHandle].drawY = cinTable[currentHandle].CIN_HEIGHT;
+		cinTable[currentHandle].buf = cin.linbuf;
+		cinTable[currentHandle].startTime = cinTable[currentHandle].lastTime = CL_ScaledMilliseconds();
+	} else
 	FS_Read (cin.file, 16, cinTable[currentHandle].iFile);
 
 	RoQID = (unsigned short)(cin.file[0]) + (unsigned short)(cin.file[1])*256;
-	if (RoQID == 0x1084)
+	if (RoQID == 0x1084 || cinTable[currentHandle].sfd)
 	{
-		RoQ_init();
+		if (!cinTable[currentHandle].sfd)
+			RoQ_init();
 //		FS_Read (cin.file, cinTable[currentHandle].RoQFrameSize+8, cinTable[currentHandle].iFile);
 
 		cinTable[currentHandle].status = FMV_PLAY;
@@ -1589,6 +1640,15 @@ void CIN_DrawCinematic (int handle) {
 	h = cinTable[handle].height;
 	buf = cinTable[handle].buf;
 	SCR_AdjustFrom640( &x, &y, &w, &h );
+
+	// The console movies are 4:3, so a wide screen gets black sides
+	if (cinTable[handle].sfd && cinTable[handle].alterGameState && w * 3 > h * 4) {
+		re.SetColor( g_color_table[0] );
+		re.DrawStretchPic( x, y, w, h, 0, 0, 0, 0, cls.whiteShader );
+		re.SetColor( NULL );
+		x += (w - h * 4 / 3) / 2;
+		w = h * 4 / 3;
+	}
 
 	if (cinTable[handle].dirty && (cinTable[handle].CIN_WIDTH != cinTable[handle].drawX || cinTable[handle].CIN_HEIGHT != cinTable[handle].drawY)) {
 		int *buf2;

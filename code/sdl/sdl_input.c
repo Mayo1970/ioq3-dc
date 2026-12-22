@@ -447,6 +447,7 @@ typedef struct
 	unsigned int oldaxes;
 	int oldaaxes[MAX_JOYSTICK_AXIS];
 	unsigned int oldhats;
+	qboolean inMenu;
 } stickState_t;
 
 static stickState_t stick_state;
@@ -561,7 +562,7 @@ static void IN_InitJoystick( void )
 	if( in_joystickNo->integer < 0 || in_joystickNo->integer >= total )
 		Cvar_Set( "in_joystickNo", "0" );
 
-	in_joystickUseAnalog = Cvar_Get( "in_joystickUseAnalog", "0", CVAR_ARCHIVE );
+	in_joystickUseAnalog = Cvar_Get( "in_joystickUseAnalog", "1", CVAR_ARCHIVE );
 
 	stick = SDL_JoystickOpen( in_joystickNo->integer );
 
@@ -637,6 +638,10 @@ static qboolean KeyToAxisAndSign(int keynum, int *outAxis, int *outSign)
 
 	*outSign = 0;
 
+	// With no up speed the axis does nothing, so jump and crouch stay key events
+	if (j_up->value == 0.0f && (Q_stricmp(bind, "+moveup") == 0 || Q_stricmp(bind, "+movedown") == 0))
+		return qfalse;
+
 	if (Q_stricmp(bind, "+forward") == 0)
 	{
 		*outAxis = j_forward_axis->integer;
@@ -691,6 +696,34 @@ static qboolean KeyToAxisAndSign(int keynum, int *outAxis, int *outSign)
 	return *outSign != 0;
 }
 
+// The menus read only key events, so the sticks are analog only outside of them.
+static qboolean IN_UseAnalog( stickState_t *state, int num, int numSticks )
+{
+	qboolean inMenu = ( Key_GetCatcher( ) & KEYCATCH_UI ) != 0;
+	int i;
+
+	if (!in_joystickUseAnalog->integer)
+		return qfalse;
+
+	if (inMenu != state->inMenu)
+	{
+		if (inMenu)
+		{
+			for (i = 0; i < MAX_JOYSTICK_AXIS; i++)
+				Com_QueueEvent(in_eventTime, SE_JOYSTICK_AXIS, i + num * MAX_JOYSTICK_AXIS, 0, 0, NULL);
+		}
+		else
+		{
+			// A stick that is still held must send its position to the game again
+			memset(state->oldaaxes, 0, numSticks * sizeof (state->oldaaxes[0]));
+			state->oldaxes = 0;
+		}
+		state->inMenu = inMenu;
+	}
+
+	return !inMenu;
+}
+
 /*
 ===============
 IN_KeyFor
@@ -742,6 +775,7 @@ static void IN_GamepadMove( SDL_GameController *pad, stickState_t *state, int nu
 	int i;
 	int translatedAxes[MAX_JOYSTICK_AXIS];
 	qboolean translatedAxesSet[MAX_JOYSTICK_AXIS];
+	qboolean useAnalog = IN_UseAnalog(state, num, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
 
 	SDL_GameControllerUpdate();
 
@@ -759,7 +793,7 @@ static void IN_GamepadMove( SDL_GameController *pad, stickState_t *state, int nu
 
 	// must defer translated axes until all real axes are processed
 	// must be done this way to prevent a later mapped axis from zeroing out a previous one
-	if (in_joystickUseAnalog->integer)
+	if (useAnalog)
 	{
 		for (i = 0; i < MAX_JOYSTICK_AXIS; i++)
 		{
@@ -791,7 +825,7 @@ static void IN_GamepadMove( SDL_GameController *pad, stickState_t *state, int nu
 			int negKey = negMap[i] ? PAD_KEY(negMap[i], num) : 0;
 			int posKey = PAD_KEY(posMap[i], num);
 
-			if (in_joystickUseAnalog->integer)
+			if (useAnalog)
 			{
 				int posAxis = 0, posSign = 0, negAxis = 0, negSign = 0;
 
@@ -851,7 +885,7 @@ static void IN_GamepadMove( SDL_GameController *pad, stickState_t *state, int nu
 	}
 
 	// set translated axes
-	if (in_joystickUseAnalog->integer)
+	if (useAnalog)
 	{
 		for (i = 0; i < MAX_JOYSTICK_AXIS; i++)
 		{
@@ -1029,7 +1063,7 @@ static void IN_JoyMove( void )
 	total = SDL_JoystickNumAxes(stick);
 	if (total > 0)
 	{
-		if (in_joystickUseAnalog->integer)
+		if (IN_UseAnalog(&stick_state, 0, MAX_JOYSTICK_AXIS))
 		{
 			if (total > MAX_JOYSTICK_AXIS) total = MAX_JOYSTICK_AXIS;
 			for (i = 0; i < total; i++)
