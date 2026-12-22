@@ -739,6 +739,10 @@ void CL_InitCGame( void ) {
 	}
 	clc.state = CA_LOADING;
 
+#ifdef USE_SPLITSCREEN
+	CL_SplitInitCGame();
+#endif
+
 	// init for this gamestate
 	// use the lastExecutedServerCommand instead of the serverCommandSequence
 	// otherwise server commands sent just before a gamestate are dropped
@@ -750,7 +754,11 @@ void CL_InitCGame( void ) {
 
 	// we will send a usercmd this frame, which
 	// will cause the server to send us the first snapshot
+#ifdef USE_SPLITSCREEN
+	CL_SplitSetState( CA_PRIMED );
+#else
 	clc.state = CA_PRIMED;
+#endif
 
 	t2 = Sys_Milliseconds();
 
@@ -782,7 +790,11 @@ qboolean CL_GameCommand( void ) {
 		return qfalse;
 	}
 
+#ifdef USE_SPLITSCREEN
+	return VM_Call( cgvm, CG_CONSOLE_COMMAND, cl_local );
+#else
 	return VM_Call( cgvm, CG_CONSOLE_COMMAND );
+#endif
 }
 
 
@@ -793,6 +805,25 @@ CL_CGameRendering
 =====================
 */
 void CL_CGameRendering( stereoFrame_t stereo ) {
+#ifdef USE_SPLITSCREEN
+	int		i;
+
+	if ( cl_numLocals > 1 && clc.state == CA_ACTIVE ) {
+		for ( i = 0 ; i < cl_numLocals ; i++ ) {
+			CL_SetLocal( i );
+			if ( clc.state == CA_ACTIVE ) {
+				VM_Call( cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying, i,
+					( Key_GetCatcher( ) & KEYCATCH_UI ) ? cl_menuLocal : -1 );
+			}
+		}
+		CL_SetLocal( 0 );
+		VM_Debug( 0 );
+		return;
+	}
+	VM_Call( cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying, 0, -1 );
+	VM_Debug( 0 );
+	return;
+#endif
 	VM_Call( cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying );
 	VM_Debug( 0 );
 }
@@ -887,6 +918,13 @@ void CL_FirstSnapshot( void ) {
 	cl.oldServerTime = cl.snap.serverTime;
 
 	clc.timeDemoBaseTime = cl.snap.serverTime;
+
+#ifdef USE_SPLITSCREEN
+	// the rest is for the machine, not for each player
+	if ( cl_local ) {
+		return;
+	}
+#endif
 
 	// if this is the first frame of active play,
 	// execute the contents of activeAction now

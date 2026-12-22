@@ -64,7 +64,6 @@ jobs:
         path: |
           build/Release/**/*.dll
           build/Release/**/*.exe
-          build/Release/**/*.qvm
   windows-mingw:
     name: Windows MinGW
     runs-on: windows-2022
@@ -84,7 +83,6 @@ jobs:
         path: |
           build/Release/**/*.dll
           build/Release/**/*.exe
-          build/Release/**/*.qvm
   macos:
     name: macOS
     runs-on: macos-15
@@ -132,26 +130,6 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: ${{ github.event.repository.name }}-macOS-${{ needs.versions.outputs.base }}
-        path: |
-          build/Release/**/*
-  emscripten:
-    name: Emscripten
-    runs-on: ubuntu-22.04
-    needs: versions
-    steps:
-    - uses: actions/checkout@v4
-    - name: Install emsdk
-      uses: mymindstorm/setup-emsdk@v13
-      with:
-        version: 6.0.12
-    - name: Compile
-      run: |
-        emcmake cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-        cmake --build build
-    - name: Upload
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ github.event.repository.name }}-emscripten-${{ needs.versions.outputs.base }}
         path: |
           build/Release/**/*
   linux-external-libraries:
@@ -253,7 +231,6 @@ jobs:
       - windows-msvc
       - macos
       - linux
-      - emscripten
     steps:
     - uses: actions/download-artifact@v4
     - name: Prepare Release Artifacts
@@ -267,8 +244,6 @@ jobs:
           release-artifacts
         mv ${{ github.event.repository.name }}-macOS-${{ needs.versions.outputs.base }}/${{ github.event.repository.name }}-${{ needs.versions.outputs.base }}.dmg \
           release-artifacts
-        zip -r9 release-artifacts/${{ github.event.repository.name }}-emscripten-${{ needs.versions.outputs.base }}.zip \
-          ${{ github.event.repository.name }}-emscripten-${{ needs.versions.outputs.base }}
     - name: Publish Release Artifacts
       uses: softprops/action-gh-release@v1
       with:

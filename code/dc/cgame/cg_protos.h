@@ -97,6 +97,7 @@ void fn_8c0466a4(cg_t *cg);
 void fn_8c0466e4(cg_t *cg);
 void fn_8c046740(cg_t *cg);
 void CG_ParseServerinfo(void);
+void CG_Print(const char *text);
 void CG_ExecuteNewServerCommands(int latestSequence);
 void CG_SetInitialSnapshot(snapshot_t *snap);
 void CG_ProcessSnapshots(void);

@@ -225,6 +225,7 @@ void UI_NewGame(void);
 extern char *g_8c109c9c[];
 extern char *g_8c109cb4[];
 void fn_8c0a3fe4(void);
+void fn_8c09ce2a(void);
 
 // ui_keyboard.c
 extern int g_8c526afc;

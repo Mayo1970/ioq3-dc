@@ -459,8 +459,7 @@ static void CG_InterpolateEntityPosition(centity_t *cent)
 
 static void CG_CalcEntityLerpPositions(centity_t *cent)
 {
-    if (cent->interpolate && cent->currentState.pos.trType == TR_INTERPOLATE
-        && (cent->currentState.eType != ET_PLAYER || dc_cl.numLocalClients == 1)) {
+    if (cent->interpolate && cent->currentState.pos.trType == TR_INTERPOLATE) {
         CG_InterpolateEntityPosition(cent);
         return;
     }

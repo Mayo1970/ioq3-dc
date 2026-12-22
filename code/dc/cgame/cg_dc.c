@@ -2,13 +2,15 @@
 #include "cg_local.h"
 
 #define DC_POOL_SIZE (4 * 1024 * 1024)
-#define DC_MAX_CVARS 32
+#define DC_MAX_CVARS 48
 #define LOADING_STEPS 14.0f
 
 dcClient_t dc_cl;
 cg_t *g_client;
 cgs_t cgs;
-centity_t cg_entities[MAX_GENTITIES];
+centity_t dc_viewEntities[MAX_SPLIT][MAX_GENTITIES];
+int dc_view;
+int dc_viewClient[MAX_SPLIT];
 weaponInfo_t cg_weapons[MAX_WEAPONS];
 itemInfo_t cg_items[MAX_ITEMS];
 scores_t cg_scores;
@@ -22,6 +24,12 @@ static glconfig_t glconfig;
 static intptr_t pool[DC_POOL_SIZE / sizeof(intptr_t)];
 static int poolUsed;
 static int loadingSteps, levelshot;
+static int menuView = -1;
+
+// The engine fills this table before CG_INIT when more than one player is local.
+static struct { int slot, clientNum, messageNum, commandSequence; } split[MAX_SPLIT];
+static int numSplit;
+static gameState_t splitState;
 
 static struct { cvar_t cv; vmCvar_t vm; } cvars[DC_MAX_CVARS];
 static int numCvars;
@@ -110,7 +118,7 @@ void RegisterCvars(void)
     cg_blood = DC_Cvar("com_blood", "1", CVAR_ARCHIVE);
     cg_synchronousClients = DC_Cvar("g_synchronousClients", "0", CVAR_SYSTEMINFO);
     cl_paused = DC_Cvar("cl_paused", "0", CVAR_ROM);
-    dc_cl.local[0].rumble = DC_Cvar("cl_rumble", "0", CVAR_ARCHIVE);
+    dc_cl.local[0].rumble = dc_cl.local[1].rumble = dc_cl.local[2].rumble = dc_cl.local[3].rumble = DC_Cvar("cl_rumble", "0", CVAR_ARCHIVE);
 }
 
 // These cvars have one copy per local player, as on the console.
@@ -238,16 +246,73 @@ void DC_RenderScene(const refdef_t *fd)
 {
     refdef_t r = *fd;
 
-    r.x = fd->x * glconfig.vidWidth / 640;
-    r.y = fd->y * glconfig.vidHeight / 480;
-    r.width = fd->width * glconfig.vidWidth / 640;
-    r.height = fd->height * glconfig.vidHeight / 480;
+    DC_ScaleRect(&r.x, &r.y, &r.width, &r.height);
     if (!(fd->rdflags & RDF_NOWORLDMODEL) && r.width * 3 > r.height * 4) {
-        float t = tan(DEG2RAD(fd->fov_y) * 0.5f) * r.width / r.height;
+        // A view of half the height keeps the side view of the window, and shows less up and down.
+        float aspect = (float)r.width / r.height;
+        float wide = min(aspect, max((float)glconfig.vidWidth / glconfig.vidHeight, 4.0f / 3.0f));
+        float t = tan(DEG2RAD(fd->fov_y) * 0.5f) * wide;
 
         r.fov_x = RAD2DEG(atan(t)) * 2.0f;
+        if (wide < aspect) {
+            r.fov_y = RAD2DEG(atan(t / aspect)) * 2.0f;
+        }
     }
     trap_R_RenderScene(&r);
+}
+
+static void SetView(int view)
+{
+    dc_view = view > 0 && view < dc_cl.numLocalClients ? view : 0;
+    g_client = cgs.localCg[dc_viewClient[dc_view]];
+}
+
+// While a menu is open, only the view of its player is on the screen, as on the console.
+qboolean DC_ViewHidden(void)
+{
+    return menuView >= 0 && menuView != dc_view;
+}
+
+qboolean DC_FullView(void)
+{
+    return dc_cl.numLocalClients == 1 || menuView >= 0;
+}
+
+static void SetQuadrant(int slot)
+{
+    DC_SetViewport((slot & 1) * 0.5f, (slot >> 1) * 0.5f, 0.5f, 0.5f);
+}
+
+static void DrawView(int view, int serverTime)
+{
+    int i, used = 0;
+
+    SetView(view);
+    if (DC_FullView()) {
+        DC_SetViewport(0, 0, 1, 1);
+    } else if (dc_cl.numLocalClients == 2) {
+        DC_SetViewport(0, dc_view * 0.5f, 1, 0.5f);
+    } else {
+        SetQuadrant(g_client->localNum);
+    }
+    if (dc_cl.numLocalClients > 1 && !DC_ViewHidden()) {
+        fn_8c0af2bc(0, 0, 640, 480, 0x000000ff, g_8c525aa0);
+    }
+    if (!dc_view) {
+        trap_S_ClearLoopingSounds(qfalse);
+    }
+    CG_DrawActiveFrame(dc_viewClient[dc_view], serverTime);
+
+    // Three players leave one part free, and the scores go there.
+    if (dc_cl.numLocalClients == 3 && dc_view == 2 && menuView < 0) {
+        for (i = 0; i < 3; i++) {
+            used |= 1 << split[i].slot;
+        }
+        for (i = 0; used & (1 << i); i++) {
+        }
+        SetQuadrant(i);
+        fn_8c046300();
+    }
 }
 
 static void UpdateClientState(int serverTime, qboolean demoPlayback)
@@ -263,28 +328,42 @@ static void UpdateClientState(int serverTime, qboolean demoPlayback)
     dc_cl.demoPlayback = demoPlayback;
     dc_cl.keyCatchers = trap_Key_GetCatcher();
     dc_cl.connectPacketCount = 0;
-    dc_cl.local[0].state = CA_ACTIVE;
     dc_2dTime = now;
 }
 
 static void InitClient(int serverMessageNum, int serverCommandSequence)
 {
+    int i;
+
+    if (!numSplit) {
+        numSplit = 1;
+        split[0].messageNum = serverMessageNum;
+        split[0].commandSequence = serverCommandSequence;
+        trap_GetGameState(&splitState);
+    }
     memset(&dc_cl, 0, sizeof(dc_cl));
     poolUsed = 0;
     trap_Cvar_Set("dc_track", "0");
     loadingSteps = levelshot = 0;
-    dc_cl.numLocalClients = 1;
-    dc_cl.localNums[0] = 0;
-    dc_cl.localNums[1] = dc_cl.localNums[2] = dc_cl.localNums[3] = -1;
-    dc_cl.local[0].state = CA_ACTIVE;
-    dc_cl.local[0].ptr = &dc_cl.serverId;
+    dc_cl.numLocalClients = numSplit;
+    dc_cl.splitScreen = numSplit > 1;
+    for (i = 0; i < MAX_SPLIT; i++) {
+        dc_cl.localNums[i] = i < numSplit ? split[i].slot : -1;
+        dc_viewClient[i] = i < numSplit && numSplit > 1 ? split[i].clientNum : 0;
+    }
+    for (i = 0; i < numSplit; i++) {
+        dc_cl.local[split[i].slot].state = CA_ACTIVE;
+        dc_cl.local[split[i].slot].ptr = &dc_cl.serverId;
+    }
     dc_cl.levelStart = dc_cl.time = dc_2dTime = trap_Milliseconds();
     trap_GetGlconfig(&glconfig);
-    trap_GetGameState(&dc_cl.gameState);
+    dc_cl.gameState = splitState;
     RegisterCvars();
     DC_InitDraw(&glconfig);
     CG_Init();
-    fn_8c040e78(0, serverMessageNum, serverCommandSequence);
+    for (i = 0; i < numSplit; i++) {
+        fn_8c040e78(dc_viewClient[i], split[i].messageNum, split[i].commandSequence);
+    }
     trap_S_ClearLoopingSounds(qtrue);
     fn_8c040c68();
 }
@@ -292,6 +371,15 @@ static void InitClient(int serverMessageNum, int serverCommandSequence)
 Q_EXPORT intptr_t vmMain(int command, int arg0, int arg1, int arg2, int arg3, int arg4, int arg5, int arg6, int arg7, int arg8, int arg9, int arg10, int arg11)
 {
     switch (command) {
+    case CG_SPLIT_CLIENT:
+        split[arg0].slot = arg1;
+        split[arg0].clientNum = arg2;
+        split[arg0].messageNum = arg3;
+        split[arg0].commandSequence = arg4;
+        numSplit = arg0 + 1;
+        // The last player connects last, so its state has all the others.
+        trap_GetGameState(&splitState);
+        return 0;
     case CG_INIT:
         InitClient(arg0, arg1);
         return 0;
@@ -299,16 +387,19 @@ Q_EXPORT intptr_t vmMain(int command, int arg0, int arg1, int arg2, int arg3, in
         DC_StopMusic();
         return 0;
     case CG_CONSOLE_COMMAND:
+        if (g_client) {
+            SetView(arg0);
+        }
         return DC_ConsoleCommand();
     case CG_DRAW_ACTIVE_FRAME:
         UpdateClientState(arg0, arg2);
         // ioq3 also asks for frames while CG_Init loads the level.
-        if (cgs.loading || !cgs.localCg[0]) {
+        if (cgs.loading || !cgs.localCg[dc_viewClient[0]]) {
             DrawLoading();
             return 0;
         }
-        trap_S_ClearLoopingSounds(qfalse);
-        CG_DrawActiveFrame(0, arg0);
+        menuView = arg4;
+        DrawView(arg3, arg0);
         return 0;
     case CG_CROSSHAIR_PLAYER:
         return g_client ? fn_8c03fb5a() : -1;

@@ -423,23 +423,24 @@ void CG_RegisterClients(void)
 
     if (!dc_cl.splitScreen) {
         cgs.localCg[0] = DC_Alloc(sizeof(cg_t));
-        DC_BindClient(0, 0, cgs.localCg[0]);
+        DC_BindClient(dc_cl.localNums[0], 0, cgs.localCg[0]);
+    }
+
+    // The console reads the "client" key here, but remote players can send that key too.
+    for (i = 0; dc_cl.splitScreen && i < dc_cl.numLocalClients; i++) {
+        cg_t *cg = DC_Alloc(sizeof(cg_t));
+
+        cg->weaponSelect = WP_MACHINEGUN;
+        cgs.localCg[dc_viewClient[i]] = cg;
+        DC_BindClient(dc_cl.localNums[i], dc_viewClient[i], cg);
     }
 
     for (i = 0; i < MAX_CLIENTS; i++) {
         const char *clientInfo;
-        char *v;
 
         clientInfo = fn_8c040c34(CS_PLAYERS + i);
         if (!clientInfo[0]) {
             continue;
-        }
-        if (dc_cl.splitScreen) {
-            v = Info_ValueForKey(clientInfo, "client");
-            if (v[0]) {
-                cgs.localCg[i] = DC_Alloc(sizeof(cg_t));
-                DC_BindClient(atoi(v), i, cgs.localCg[i]);
-            }
         }
         if (cgs.localCg[i]) {
             cgs.localCg[i]->weaponSelect = WP_MACHINEGUN;
@@ -481,7 +482,9 @@ void CG_Init(void)
     const char *s;
 
     memset(&cgs, 0, sizeof(cgs));
-    memset(cg_entities, 0, sizeof(cg_entities));
+    memset(dc_viewEntities, 0, sizeof(dc_viewEntities));
+    dc_view = 0;
+    g_client = NULL;
     memset(cg_weapons, 0, sizeof(cg_weapons));
     memset(cg_items, 0, sizeof(cg_items));
     memset(&cg_scores, 0, sizeof(cg_scores));
@@ -516,7 +519,10 @@ void CG_Init(void)
     CG_RegisterMedia();
     CG_RegisterClients();
 
-    CG_InitLocalEntities();
+    for (dc_view = 0; dc_view < MAX_SPLIT; dc_view++) {
+        CG_InitLocalEntities();
+    }
+    dc_view = 0;
 
     CG_InitMarkPolys();
 

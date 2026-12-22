@@ -155,7 +155,7 @@ static void CG_Obituary(entityState_t *ent)
     }
 
     if (message) {
-        Com_Printf("%s^7 %s.\n", targetName, message);
+        CG_Print(va("%s^7 %s.\n", targetName, message));
         return;
     }
 
@@ -240,12 +240,12 @@ static void CG_Obituary(entityState_t *ent)
         }
 
         if (message) {
-            Com_Printf("%s^7 %s %s^7%s.\n", targetName, message, attackerName, message2);
+            CG_Print(va("%s^7 %s %s^7%s.\n", targetName, message, attackerName, message2));
             return;
         }
     }
 
-    Com_Printf("%s^7 died.\n", targetName);
+    CG_Print(va("%s^7 died.\n", targetName));
 }
 
 static void CG_UseItem(centity_t *cent)

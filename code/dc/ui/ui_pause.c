@@ -147,11 +147,11 @@ static int Vote_Event(listmenu_t *m)
 {
     switch (m->cursor) {
     case 0:
-        trap_Cmd_ExecuteText(EXEC_APPEND, "vote n\n");
+        DC_PlayerCommand("vote n\n");
         fn_8c0a029a();
         break;
     case 1:
-        trap_Cmd_ExecuteText(EXEC_APPEND, "vote y\n");
+        DC_PlayerCommand("vote y\n");
         fn_8c0a029a();
         break;
     }
@@ -162,10 +162,10 @@ static int Setup_Event(listmenu_t *m)
 {
     switch (m->cursor) {
     case 0:
-        fn_8c0a84e8(0);
+        fn_8c0a84e8(dc_menuPlayer);
         break;
     case 1:
-        fn_8c0a6860(0);
+        fn_8c0a6860(dc_menuPlayer);
         break;
     case 2:
         fn_8c0a9588();
@@ -231,7 +231,7 @@ static int CTFOrders_Event(listmenu_t *m)
     case 11:
         id = m->cursor;
         Com_sprintf(message, sizeof(message), ctfOrders[id], ctfOrdersMenu.title);
-        trap_Cmd_ExecuteText(EXEC_APPEND, va("say_team \"%s\"\n", message));
+        DC_PlayerCommand(va("say_team \"%s\"\n", message));
         fn_8c0a0348();
         break;
     }
@@ -255,7 +255,7 @@ static int Orders_Event(listmenu_t *m)
     case 8:
         id = m->cursor;
         Com_sprintf(message, sizeof(message), teamOrders[id], ordersMenu.title);
-        trap_Cmd_ExecuteText(EXEC_APPEND, va("say_team \"%s\"\n", message));
+        DC_PlayerCommand(va("say_team \"%s\"\n", message));
         fn_8c0a0348();
         break;
     }
@@ -284,19 +284,19 @@ static int Team_Event(listmenu_t *m)
 {
     switch (m->cursor) {
     case 0:
-        trap_Cmd_ExecuteText(EXEC_APPEND, "team red\n");
+        DC_PlayerCommand("team red\n");
         fn_8c0a0348();
         break;
     case 1:
-        trap_Cmd_ExecuteText(EXEC_APPEND, "team blue\n");
+        DC_PlayerCommand("team blue\n");
         fn_8c0a0348();
         break;
     case 2:
-        trap_Cmd_ExecuteText(EXEC_APPEND, "team free\n");
+        DC_PlayerCommand("team free\n");
         fn_8c0a0348();
         break;
     case 3:
-        trap_Cmd_ExecuteText(EXEC_APPEND, "team spectator\n");
+        DC_PlayerCommand("team spectator\n");
         fn_8c0a0348();
         break;
     }

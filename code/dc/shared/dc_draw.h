@@ -86,6 +86,8 @@ extern unsigned int g_8c10d910[];
 #define fn_8c0af296 fn_8c0af2bc
 
 void DC_InitDraw(const glconfig_t *gl);
+void DC_SetViewport(float x, float y, float w, float h);
+void DC_ScaleRect(int *x, int *y, int *w, int *h);
 void fn_8c07c7ec(float x, float y, float w, float h, float s1, float t1, float s2, float t2, unsigned int color, qhandle_t shader);
 void fn_8c07ca24(const dcQuad_t *p, qhandle_t shader);
 void fn_8c07cc90(const dcPoint_t *p, int n, qhandle_t shader, unsigned int color);

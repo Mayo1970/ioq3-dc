@@ -1,4 +1,4 @@
-// Shared declarations of the Dreamcast cgame. One client uses slot 0 of the split-screen arrays.
+// Shared declarations of the Dreamcast cgame. Without split screen, slot 0 of the arrays is in use.
 #ifndef DC_CG_LOCAL_H
 #define DC_CG_LOCAL_H
 
@@ -40,7 +40,11 @@ typedef struct {
 extern dcClient_t dc_cl;
 extern cg_t *g_client;
 extern cgs_t cgs;
-extern centity_t cg_entities[MAX_GENTITIES];
+// ioq3 sends each player its own snapshots, so each view needs its own entities.
+extern int dc_view;
+extern int dc_viewClient[MAX_SPLIT];
+extern centity_t dc_viewEntities[MAX_SPLIT][MAX_GENTITIES];
+#define cg_entities dc_viewEntities[dc_view]
 extern weaponInfo_t cg_weapons[MAX_WEAPONS];
 extern itemInfo_t cg_items[MAX_ITEMS];
 extern scores_t cg_scores;
@@ -50,6 +54,17 @@ extern cvar_t *cg_errorDecay, *cg_nopredict, *cg_showmiss, *cg_predictItems, *cg
 extern cvar_t *cg_synchronousClients, *cg_debugEvents, *cl_paused;
 
 #include "cg_protos.h"
+
+void DC_StartSound(vec3_t origin, int entityNum, int channel, sfxHandle_t sfx);
+void DC_StartLocalSound(sfxHandle_t sfx, int channel);
+void DC_AddLoopingSound(int entityNum, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx);
+void DC_UpdateEntityPosition(int entityNum, const vec3_t origin);
+#ifndef DC_CG_SOUND
+#define trap_S_StartSound DC_StartSound
+#define trap_S_StartLocalSound DC_StartLocalSound
+#define trap_S_AddLoopingSound DC_AddLoopingSound
+#define trap_S_UpdateEntityPosition DC_UpdateEntityPosition
+#endif
 
 void QDECL Com_DPrintf(const char *fmt, ...) Q_PRINTF_FUNC(1, 2);
 void *DC_Alloc(int size);
@@ -66,6 +81,8 @@ void DC_StopMusic(void);
 int DC_PlayingTrack(void);
 qboolean DC_GetServerCommand(int num);
 void DC_RenderScene(const refdef_t *fd);
+qboolean DC_ViewHidden(void);
+qboolean DC_FullView(void);
 qboolean DC_ConsoleCommand(void);
 #define DC_RegisterSound(name) trap_S_RegisterSound(name, qfalse)
 #define DC_RegisterModel(name, lod) trap_R_RegisterModel(name)

@@ -847,6 +847,16 @@ int Key_StringToKeynum( char *str ) {
 		return n;
 	}
 
+	// gamepads 2-4 have no entries of their own in the table
+	if ( !Q_stricmpn( str, "PAD", 3 ) && str[3] >= '1' && str[3] <= '3' ) {
+		char	name[32];
+
+		Q_strncpyz( name, str, sizeof( name ) );
+		name[3] = '0';
+		n = Key_StringToKeynum( name );
+		return n < 0 ? -1 : PAD_KEY( n, str[3] - '0' );
+	}
+
 	// scan for a text match
 	for ( kn=keynames ; kn->name ; kn++ ) {
 		if ( !Q_stricmp( str,kn->name ) )
@@ -882,6 +892,15 @@ char *Key_KeynumToString( int keynum ) {
 		tinystr[0] = keynum;
 		tinystr[1] = 0;
 		return tinystr;
+	}
+
+	if ( keynum >= K_PAD1_A && keynum <= K_PAD3_LAST ) {
+		static	char	padstr[32];
+
+		i = keynum - K_PAD1_A;
+		Q_strncpyz( padstr, Key_KeynumToString( K_PAD0_A + i % PAD_NUM_KEYS ), sizeof( padstr ) );
+		padstr[3] = '1' + i / PAD_NUM_KEYS;
+		return padstr;
 	}
 
 	// check for a key string
@@ -1190,6 +1209,10 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 		return;
 	if( !keys[key].binding || !keys[key].binding[0] )
 		return;
+#ifdef USE_SPLITSCREEN
+	if( cl_deviceIdle )
+		return;
+#endif
 	Q_strncpyz( buf, keys[key].binding, sizeof( buf ) );
 
 	// run all bind commands if console, ui, etc aren't reading keys
@@ -1214,6 +1237,10 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 				char cmd[1024];
 				Com_sprintf( cmd, sizeof( cmd ), "%c%s %d %d\n",
 					( down ) ? '+' : '-', p + 1, key, time );
+#ifdef USE_SPLITSCREEN
+				if ( cl_numLocals > 1 )
+					Cbuf_AddText( va( "local %d ", CL_LocalSlot() ) );
+#endif
 				Cbuf_AddText( cmd );
 			}
 		}
@@ -1221,6 +1248,10 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 		{
 			// normal commands only execute on key press
 			if ( allCommands || CL_BindUICommand( p ) ) {
+#ifdef USE_SPLITSCREEN
+				if ( cl_numLocals > 1 )
+					Cbuf_AddText( va( "local %d ", CL_LocalSlot() ) );
+#endif
 				Cbuf_AddText( p );
 				Cbuf_AddText( "\n" );
 			}
@@ -1293,7 +1324,12 @@ void CL_KeyDownEvent( int key, unsigned time )
 
 		if ( !( Key_GetCatcher( ) & KEYCATCH_UI ) ) {
 			if ( clc.state == CA_ACTIVE && !clc.demoplaying ) {
+#ifdef USE_SPLITSCREEN
+				cl_menuLocal = cl_local;
+				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME, CL_LocalSlot() );
+#else
 				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME );
+#endif
 			}
 			else if ( clc.state != CA_DISCONNECTED ) {
 				CL_Disconnect_f();
@@ -1306,6 +1342,18 @@ void CL_KeyDownEvent( int key, unsigned time )
 		VM_Call( uivm, UI_KEY_EVENT, key, qtrue );
 		return;
 	}
+
+#ifdef USE_SPLITSCREEN
+	// as on the Dreamcast, START opens the menu of its player
+	if ( ( key == K_PAD0_START || ( key >= K_PAD1_A && key <= K_PAD3_LAST
+			&& ( key - K_PAD1_A ) % PAD_NUM_KEYS == K_PAD0_START - K_PAD0_A ) )
+		&& ( !keys[key].binding || !keys[key].binding[0] ) && !cl_deviceIdle
+		&& clc.state == CA_ACTIVE && !clc.demoplaying && Key_GetCatcher( ) == 0 ) {
+		cl_menuLocal = cl_local;
+		VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME, CL_LocalSlot() );
+		return;
+	}
+#endif
 
 	// send the bound action
 	CL_ParseBinding( key, qtrue, time );
@@ -1372,10 +1420,20 @@ Called by the system for both key up and key down events
 ===================
 */
 void CL_KeyEvent (int key, qboolean down, unsigned time) {
+#ifdef USE_SPLITSCREEN
+	int			local = cl_local;
+	qboolean	idle = cl_deviceIdle;
+
+	CL_SetDevice( CL_KeyDevice( key ) );
+#endif
 	if( down )
 		CL_KeyDownEvent( key, time );
 	else
 		CL_KeyUpEvent( key, time );
+#ifdef USE_SPLITSCREEN
+	cl_deviceIdle = idle;
+	CL_SetLocal( local );
+#endif
 }
 
 /*

@@ -18,6 +18,7 @@ set(CLIENT_SOURCES
     ${SOURCE_DIR}/client/cl_net_chan.c
     ${SOURCE_DIR}/client/cl_parse.c
     ${SOURCE_DIR}/client/cl_scrn.c
+    ${SOURCE_DIR}/client/cl_split.c
     ${SOURCE_DIR}/client/cl_ui.c
     ${SOURCE_DIR}/client/cl_avi.c
     ${SOURCE_DIR}/client/libmumblelink.c
@@ -65,6 +66,8 @@ endif()
 if(USE_PROTOCOL_43 AND NOT BUILD_STANDALONE)
     list(APPEND CLIENT_DEFINITIONS USE_PROTOCOL_43)
 endif()
+
+list(APPEND CLIENT_DEFINITIONS USE_SPLITSCREEN)
 
 if(USE_MUMBLE)
     list(APPEND CLIENT_DEFINITIONS USE_MUMBLE)

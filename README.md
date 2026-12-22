@@ -29,14 +29,12 @@ Some of the major features currently implemented are:
   * Persistent console history
   * Colorized terminal output
   * Optional Ogg Vorbis support
-  * Much improved QVM tools
   * Support for various esoteric operating systems
   * cl_guid support
   * Web server download redirection
   * Multiuser support on Windows systems (user specific game data
     is stored in "%APPDATA%\Quake3")
   * PNG support
-  * Web support via Emscripten
   * console scaling with con_scale
   * Many, many bug fixes
 
@@ -128,23 +126,6 @@ For macOS,
   7. Copy the resulting `ioquake3.app` in `/build/`
      to your `/Applications/ioquake3` folder.
 
-For Emscripten,
-  1. Follow the installation instructions for the Emscripten SDK including
-     setting up the environment with emsdk_env. https://emscripten.org/
-  2. `git clone git://github.com/ioquake/ioq3.git`
-  3. `cd ioq3`
-  4. `emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release`
-  5. `cmake --build build`
-  3. Copy or symlink your baseq3 pk3 files into the `build/Release/baseq3`
-     directory so they can be loaded at run-time. Only game files listed in
-     `client-config.json` will be loaded.
-  4. Start a web server serving this directory. `python3 -m http.server`
-     is an easy default that you may already have installed.
-  5. Open `http://localhost:8000/build/Release/ioquake3.html`
-     in a web browser. Open the developer console to see errors and warnings.
-  6. Debugging the C code is possible using a Chrome extension. For details
-     see https://developer.chrome.com/blog/wasm-debugging-2020
-
 Installation, for *nix
   1. Set the CMAKE_INSTALL_PREFIX to your prefered installation directory.
      By default it will be set to /opt/quake3/.
@@ -157,8 +138,6 @@ The following CMake variables may be set, using `-D` on the command line.
   BUILD_CLIENT            - build the 'ioquake3' client binary
   BUILD_RENDERER_OPENGL1  - build the opengl1 client / renderer library
   BUILD_RENDERER_OPENGL2  - build the opengl2 client / renderer library
-  BUILD_GAME_LIBRARIES    - build the game shared libraries
-  BUILD_GAME_QVMS         - build the game qvms
   BUILD_STANDALONE        - build binaries suited for stand-alone games
 
   USE_RENDERER_DLOPEN     - build and use the renderer in a library
@@ -170,6 +149,7 @@ The following CMake variables may be set, using `-D` on the command line.
   USE_MUMBLE              - enable Mumble support
   USE_VOIP                - enable built-in VoIP support
   USE_FREETYPE            - enable FreeType support for rendering fonts
+  USE_PROTOCOL_43         - use the Dreamcast network protocol (default)
 
   USE_INTERNAL_LIBS       - build internal libraries instead of dynamically
                             linking against system libraries; this just sets
@@ -180,11 +160,6 @@ The following CMake variables may be set, using `-D` on the command line.
   USE_INTERNAL_OGG        - build and link against internal ogg library
   USE_INTERNAL_VORBIS     - build and link against internal Vorbis library
   USE_INTERNAL_OPUS       - build and link against internal opus/opusfile libraries
-
-  EMSCRIPTEN_PRELOAD_FILE - set to 1 to package 'baseq3' (BASEGAME) directory
-                            containing pk3s and loose files as a single
-                            .data file that is loaded instead of listing
-                            individual files in client-config.json
 
   CMAKE_BUILD_TYPE        - on single config CMake, set to Debug or Release
 ```
@@ -483,14 +458,6 @@ typedef int intptr_t;
 
 Note if you simply wish to run mods on a 64bit platform you do not need to
 recompile anything since by default Q3 uses a virtual machine system.
-
-## Creating mods compatible with Q3 1.32b
-
-If you're using this package to create mods for the last official release of
-Q3, it is necessary to pass the commandline option '-vq3' to your invocation
-of q3asm. This is because by default q3asm outputs an updated qvm format that
-is necessary to fix a bug involving the optimizing pass of the x86 vm JIT
-compiler.
 
 ## Creating standalone games
 

@@ -334,6 +334,11 @@ void CG_PredictPlayerState(void)
     }
     cg_pmove.noFootsteps = (cgs.dmflags & DF_NO_FOOTSTEPS) > 0;
 
+    // The solid list is shared, and the last view to build it can be a different one.
+    if (dc_cl.numLocalClients > 1) {
+        CG_BuildSolidList();
+    }
+
     oldPlayerState = g_client->predictedPlayerState;
 
     current = trap_GetCurrentCmdNumber();

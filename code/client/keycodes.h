@@ -298,8 +298,16 @@ typedef enum {
 	// Pseudo-key that brings the console down
 	K_CONSOLE,
 
+	// Gamepads 2-4 repeat the PAD0 keys in the same order
+	K_PAD1_A,
+	K_PAD3_LAST = K_PAD1_A + 3 * ( K_PAD0_TOUCHPAD - K_PAD0_A + 1 ) - 1,
+
 	MAX_KEYS
 } keyNum_t;
+
+#define PAD_NUM_KEYS			( K_PAD0_TOUCHPAD - K_PAD0_A + 1 )
+// Key of gamepad pad (0-3) that matches the given PAD0 key
+#define PAD_KEY( key, pad )		( (pad) ? K_PAD1_A + ( (pad) - 1 ) * PAD_NUM_KEYS + (key) - K_PAD0_A : (key) )
 
 // MAX_KEYS replaces K_LAST_KEY, however some mods may have used K_LAST_KEY
 // in detecting binds, so we leave it defined to the old hardcoded value

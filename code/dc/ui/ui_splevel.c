@@ -37,7 +37,6 @@ static shaderinfo_t levelShaders[] = {
     { &g_8c525b88, "ui/setup/arrow_right" },
     { &g_8c525c54, "ui/sp/navbar" },
     { &g_8c525c58, "ui/sp/navbar_left" },
-    { &g_8c525c5c, "ui/sp/navbar_center" },
     { &g_8c525bf4, "ui/mappix/dc_locked" },
     { &g_8c525bf8, "ui/mappix/dc_played" },
     { &g_8c525bfc, "ui/mappix/dc_boss" },
@@ -53,8 +52,8 @@ static shaderinfo_t levelShaders[] = {
 
 static item_t levelStrip = { 105, 101, 92, 125, 0, UI_SPLevelMenu_Event, UI_SPLevelMenu_LevelKey, UI_SPLevelMenu_DrawLevels };
 static item_t levelPlayer = { 105, 102, 0, 319, 0, UI_SPLevelMenu_Event, NULL, UI_SPLevelMenu_DrawPlayer };
-static item_t levelBack = { 105, 104, 148, 428, 1, UI_SPLevelMenu_Event, NULL, UI_SPLevelMenu_DrawButton };
-static item_t levelFight = { 105, 103, 320, 426, 1, UI_SPLevelMenu_Event, NULL, UI_SPLevelMenu_DrawButton };
+static item_t levelBack = { 105, 104, 218, 428, 1, UI_SPLevelMenu_Event, NULL, UI_SPLevelMenu_DrawButton };
+static item_t levelFight = { 105, 103, 422, 428, 1, UI_SPLevelMenu_Event, NULL, UI_SPLevelMenu_DrawButton };
 
 static void *levelItemList[5] = {
     &levelStrip, &levelPlayer, &levelBack, &levelFight, NULL
@@ -345,17 +344,17 @@ static void UI_SPLevelMenu_DrawButton(void *ptr, int focus)
 
     if (item == &levelBack) {
         if (focus) {
-            fn_8c07c7ec(64, 422, 256, 32, 0, 0, 1, 1, 0xff7700ff, g_8c525c58);
+            fn_8c07c7ec(134, 422, 256, 32, 0, 0, 1, 1, 0xff7700ff, g_8c525c58);
         }
         fn_8c0aef24(item->x, item->y, &g_8c10d0a0, color, style, "BACK");
     } else if (item == &levelFight) {
         if (focus) {
-            fn_8c07c7ec(243, 417, 256, 32, 0, 0, 1, 1, 0xff7700ff, g_8c525c5c);
+            fn_8c07c7ec(250, 422, 256, 32, 1, 0, 0, 1, 0xff7700ff, g_8c525c58);
         }
         if (levelLocked) {
             color = 0x7080d060;
         }
-        fn_8c0aef24(item->x, item->y, &g_8c10d118, color, style, "FIGHT");
+        fn_8c0aef24(item->x, item->y, &g_8c10d0a0, color, style, "FIGHT");
     }
 }
 
@@ -506,7 +505,9 @@ static void UI_SPLevelMenu_Draw(void)
     fn_8c07c7ec(20, y, 128, 64, 0, 1, 1, 0, -1, g_8c525c4c);
     fn_8c07c7ec(492, y, 128, 64, 1, 1, 0, 0, -1, g_8c525c4c);
 
-    fn_8c0af2bc(64, 410, 512, 64, -1, g_8c525c54);
+    // The console bar has a third slot for the VMU save; join its two end frames without the middle.
+    fn_8c07c7ec(134, 410, 186, 64, 0, 0, 186 / 512.0f, 1, -1, g_8c525c54);
+    fn_8c07c7ec(320, 410, 186, 64, 326 / 512.0f, 0, 1, 1, -1, g_8c525c54);
     fn_8c0adee0("SELECT ARENA");
     fn_8c0adf18(&levelMenu);
 }

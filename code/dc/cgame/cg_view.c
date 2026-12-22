@@ -387,7 +387,9 @@ void CG_DrawActiveFrame(int localClient, int serverTime)
     g_client->refdef.time = g_client->time;
     memcpy(g_client->refdef.areamask, g_client->snap->areamask, sizeof(g_client->refdef.areamask));
 
-    trap_S_Respatialize(g_client->snap->ps.clientNum, g_client->refdef.vieworg, g_client->refdef.viewaxis, qfalse);
+    if (!dc_view) {
+        trap_S_Respatialize(g_client->snap->ps.clientNum, g_client->refdef.vieworg, g_client->refdef.viewaxis, qfalse);
+    }
 
     CG_PowerupTimerSounds();
 
@@ -397,6 +399,10 @@ void CG_DrawActiveFrame(int localClient, int serverTime)
     }
     g_client->oldTime = g_client->time;
     CG_AddLagometerFrameInfo();
+
+    if (DC_ViewHidden()) {
+        return;
+    }
 
     DC_RenderScene(&g_client->refdef);
 

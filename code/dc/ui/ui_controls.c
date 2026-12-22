@@ -846,7 +846,7 @@ static void fn_8c0a7d6e(int id, int *keys)
     keys[0] = keys[1] = -1;
     count = 0;
     for (j = 0; j < 256; j++) {
-        b = DC_GetBinding(j);
+        b = DC_GetBinding(g_8c522e28, j);
         if (!b) {
             continue;
         }
@@ -947,7 +947,7 @@ static void fn_8c0a7fa0(void)
     int j;
 
     for (j = 0; j < 256; j++) {
-        DC_SetBinding(j, 0);
+        DC_SetBinding(g_8c522e28, j, 0);
     }
     for (group = g_8c10ac10; group < &g_8c10ac10[5]; ) {
         for (it = *group++; ; it++) {
@@ -957,9 +957,9 @@ static void fn_8c0a7fa0(void)
             switch (it->type) {
             case 0:
                 if (BD(it)->key1 != -1) {
-                    DC_SetBinding(BD(it)->key1, BD(it)->id);
+                    DC_SetBinding(g_8c522e28, BD(it)->key1, BD(it)->id);
                     if (BD(it)->key2 != -1) {
-                        DC_SetBinding(BD(it)->key2, BD(it)->id);
+                        DC_SetBinding(g_8c522e28, BD(it)->key2, BD(it)->id);
                     }
                 }
                 break;

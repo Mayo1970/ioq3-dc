@@ -1,9 +1,3 @@
-option(BUILD_GAME_DC "Build the Dreamcast game modules" OFF)
-
-if(NOT BUILD_GAME_DC)
-    return()
-endif()
-
 include(utils/set_output_dirs)
 
 set(DC_DIR ${SOURCE_DIR}/dc)
@@ -63,6 +57,7 @@ set(DC_CGAME_SOURCES
     ${DC_DIR}/cgame/cg_scoreboard.c
     ${DC_DIR}/cgame/cg_servercmds.c
     ${DC_DIR}/cgame/cg_snapshot.c
+    ${DC_DIR}/cgame/cg_sound.c
     ${DC_DIR}/cgame/cg_view.c
     ${DC_DIR}/cgame/cg_weapons.c
     ${DC_DIR}/cgame/consolecmds.c
@@ -80,6 +75,7 @@ set(DC_UI_SOURCES
     ${DC_DIR}/ui/ui_confirm.c
     ${DC_DIR}/ui/ui_controls.c
     ${DC_DIR}/ui/ui_dc.c
+    ${DC_DIR}/ui/ui_device.c
     ${DC_DIR}/ui/ui_fade.c
     ${DC_DIR}/ui/ui_field.c
     ${DC_DIR}/ui/ui_gameinfo.c

@@ -1,8 +1,11 @@
 #include "cg_local.h"
 
-localEntity_t cg_localEntities[MAX_LOCAL_ENTITIES];
-localEntity_t cg_activeLocalEntities;
-localEntity_t *cg_freeLocalEntities;
+static localEntity_t viewLocalEntities[MAX_SPLIT][MAX_LOCAL_ENTITIES];
+static localEntity_t viewActive[MAX_SPLIT];
+static localEntity_t *viewFree[MAX_SPLIT];
+#define cg_localEntities viewLocalEntities[dc_view]
+#define cg_activeLocalEntities viewActive[dc_view]
+#define cg_freeLocalEntities viewFree[dc_view]
 
 void CG_InitLocalEntities(void)
 {

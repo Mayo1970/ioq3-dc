@@ -16,7 +16,7 @@
 #include "../../game/match.h"
 #include "../../game/syn.h"
 
-/* The disc bot files use these item indexes; they differ from code/game/inv.h. */
+/* The disc bot files use these item indexes; they differ from the stock inv.h. */
 #define INVENTORY_ARMOR 1
 #define INVENTORY_GAUNTLET 4
 #define INVENTORY_SHOTGUN 5

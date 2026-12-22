@@ -22,10 +22,6 @@ static void CG_TransitionEntity(centity_t *cent)
     if (g_8c232bdc == dc_cl.framecount) {
         return;
     }
-    if ((cent->nextState.eType == ET_PLAYER || cent->nextState.eType == ET_INVISIBLE)
-        && dc_cl.numLocalClients > 1 && cgs.localCg[cent->nextState.clientNum]) {
-        return;
-    }
 
     cent->currentState = cent->nextState;
     cent->currentValid = qtrue;

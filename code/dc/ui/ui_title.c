@@ -296,8 +296,12 @@ static void fn_8c0b0260(int arg)
         fn_8c09d02a();
         break;
     case 1:
+        if (DC_CanSplit()) {
+            fn_8c09ce2a();
+            break;
+        }
+        memset(g_8c51ecfc, 0, sizeof(g_8c51ecfc));
         g_8c51ecfc[0] = 1;
-        trap_Cvar_SetValue("port0", 1);
         fn_8c0a3fe4();
         break;
     case 2:
@@ -560,12 +564,8 @@ static void fn_8c0b0d18(int arg)
 
 void fn_8c0b0d74(int a)
 {
-    int i;
-
     g_8c52677c = 1;
-    for (i = 0; i < 4; i++) {
-        trap_Cvar_SetValue(va("port%d", i), 0);
-    }
+    DC_ResetDevices(0, qtrue);
     fn_8c0ae7a0(&g_8c10d9d0, a);
 }
 

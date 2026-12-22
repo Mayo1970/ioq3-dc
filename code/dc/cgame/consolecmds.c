@@ -107,9 +107,9 @@ void CG_SayTo_f(void)
 }
 
 // On the console the client's input code called these directly.
-static void WeapNext_f(void) { CG_NextWeapon_f(0); }
-static void WeapPrev_f(void) { CG_PrevWeapon_f(0); }
-static void Weapon_f(void) { CG_Weapon_f(0, atoi(GetArg(1))); }
+static void WeapNext_f(void) { CG_NextWeapon_f(dc_viewClient[dc_view]); }
+static void WeapPrev_f(void) { CG_PrevWeapon_f(dc_viewClient[dc_view]); }
+static void Weapon_f(void) { CG_Weapon_f(dc_viewClient[dc_view], atoi(GetArg(1))); }
 static void ZoomDown_f(void) { CG_ZoomDown_f(g_client); }
 static void ZoomUp_f(void) { CG_ZoomUp_f(g_client); }
 static void ScoresDown_f(void) { fn_8c0466a4(g_client); }

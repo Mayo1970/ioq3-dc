@@ -24,7 +24,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "client.h"
 
 unsigned	frame_msec;
+#ifdef USE_SPLITSCREEN
+static int	localFrameTime[MAX_LOCAL_CLIENTS];
+#define old_com_frameTime	localFrameTime[cl_local]
+#else
 int			old_com_frameTime;
+#endif
 
 /*
 ===============================================================================
@@ -47,19 +52,53 @@ at the same time.
 */
 
 
+#ifdef USE_SPLITSCREEN
+typedef struct {
+	kbutton_t	left, right, forward, back;
+	kbutton_t	lookup, lookdown, moveleft, moveright;
+	kbutton_t	strafe, speed;
+	kbutton_t	up, down;
+	kbutton_t	buttons[16];
+	qboolean	mlooking;
+} localKeys_t;
+
+static localKeys_t	localKeys[MAX_LOCAL_CLIENTS];
+
+#define in_left	localKeys[cl_local].left
+#define in_right	localKeys[cl_local].right
+#define in_forward	localKeys[cl_local].forward
+#define in_back	localKeys[cl_local].back
+#define in_lookup	localKeys[cl_local].lookup
+#define in_lookdown	localKeys[cl_local].lookdown
+#define in_moveleft	localKeys[cl_local].moveleft
+#define in_moveright	localKeys[cl_local].moveright
+#define in_strafe	localKeys[cl_local].strafe
+#define in_speed	localKeys[cl_local].speed
+#define in_up	localKeys[cl_local].up
+#define in_down	localKeys[cl_local].down
+#define in_buttons	localKeys[cl_local].buttons
+#define in_mlooking	localKeys[cl_local].mlooking
+
+void CL_ClearLocalKeys( void ) {
+	Com_Memset( localKeys, 0, sizeof( localKeys ) );
+}
+#else
 kbutton_t	in_left, in_right, in_forward, in_back;
 kbutton_t	in_lookup, in_lookdown, in_moveleft, in_moveright;
 kbutton_t	in_strafe, in_speed;
 kbutton_t	in_up, in_down;
+#endif
 
 #ifdef USE_VOIP
 kbutton_t	in_voiprecord;
 #endif
 
+#ifndef USE_SPLITSCREEN
 kbutton_t	in_buttons[16];
 
 
 qboolean	in_mlooking;
+#endif
 
 
 void IN_MLookDown( void ) {
@@ -281,6 +320,15 @@ cvar_t	*cl_run;
 
 cvar_t	*cl_anglespeedkey;
 
+#ifdef USE_SPLITSCREEN
+// These settings have one copy per player, such as cl_run1
+#define cl_run		CL_LocalCvar( cl_run )
+#define j_yaw		CL_LocalCvar( j_yaw )
+#define j_pitch		CL_LocalCvar( j_pitch )
+#define m_yaw		CL_LocalCvar( m_yaw )
+#define m_pitch		CL_LocalCvar( m_pitch )
+#endif
+
 
 /*
 ================
@@ -365,8 +413,19 @@ void CL_MouseEvent( int dx, int dy, int time ) {
 	} else if (Key_GetCatcher( ) & KEYCATCH_CGAME) {
 		VM_Call (cgvm, CG_MOUSE_EVENT, dx, dy);
 	} else {
+#ifdef USE_SPLITSCREEN
+		int		local = cl_local;
+
+		CL_SetDevice( 0 );
+		if ( !cl_deviceIdle ) {
+			cl.mouseDx[cl.mouseIndex] += dx;
+			cl.mouseDy[cl.mouseIndex] += dy;
+		}
+		CL_SetLocal( local );
+#else
 		cl.mouseDx[cl.mouseIndex] += dx;
 		cl.mouseDy[cl.mouseIndex] += dy;
+#endif
 	}
 }
 
@@ -378,6 +437,20 @@ Joystick values stay set until changed
 =================
 */
 void CL_JoystickEvent( int axis, int value, int time ) {
+#ifdef USE_SPLITSCREEN
+	int		local = cl_local;
+	int		pad = axis / MAX_JOYSTICK_AXIS;
+
+	// each gamepad has its own range of axis numbers
+	if ( axis >= 0 && pad < MAX_LOCAL_DEVICES - 1 ) {
+		CL_SetDevice( 1 + pad );
+		if ( !cl_deviceIdle ) {
+			cl.joystickAxis[axis % MAX_JOYSTICK_AXIS] = value;
+		}
+		CL_SetLocal( local );
+		return;
+	}
+#endif
 	if ( axis < 0 || axis >= MAX_JOYSTICK_AXIS ) {
 		Com_Error( ERR_DROP, "CL_JoystickEvent: bad axis %i", axis );
 	}

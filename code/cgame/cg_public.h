@@ -231,8 +231,12 @@ typedef enum {
 
 	CG_MOUSE_EVENT,
 //	void	(*CG_MouseEvent)( int dx, int dy );
-	CG_EVENT_HANDLING
+	CG_EVENT_HANDLING,
 //	void (*CG_EventHandling)(int type);
+
+	CG_SPLIT_CLIENT
+//	void (*CG_SplitClient)( int view, int slot, int clientNum, int serverMessageNum, int serverCommandSequence );
+	// split screen only: called once for each local player, before CG_INIT
 } cgameExport_t;
 
 //----------------------------------------------

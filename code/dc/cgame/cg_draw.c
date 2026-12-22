@@ -527,7 +527,8 @@ void fn_8c039baa(void)
     }
 }
 
-static lagometer_t lagometer;
+static lagometer_t lagometers[MAX_SPLIT];
+#define lagometer lagometers[dc_view]
 
 
 

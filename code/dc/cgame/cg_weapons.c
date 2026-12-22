@@ -788,6 +788,7 @@ void CG_AddViewWeapon(playerState_t *ps)
     clientInfo_t *ci;
     vec3_t angles;
     weaponInfo_t *weapon;
+    int i;
 
     if (g_client->renderingThirdPerson) {
         return;
@@ -817,6 +818,16 @@ void CG_AddViewWeapon(playerState_t *ps)
 
     hand.hModel = weapon->handsModel;
     hand.renderfx = RF_DEPTHHACK | RF_FIRST_PERSON | RF_MINLIGHT;
+
+    // The console squeezed the picture into half the height; here only the gun, or it is out of view.
+    if (dc_cl.numLocalClients == 2 && !DC_FullView()) {
+        for (i = 0; i < 3; i++) {
+            float up = DotProduct(hand.axis[i], g_client->refdef.viewaxis[2]);
+
+            VectorMA(hand.axis[i], -0.5f * up, g_client->refdef.viewaxis[2], hand.axis[i]);
+        }
+        hand.nonNormalizedAxes = qtrue;
+    }
 
     CG_AddPlayerWeapon(&hand, ps, &g_client->predictedPlayerEntity);
 }

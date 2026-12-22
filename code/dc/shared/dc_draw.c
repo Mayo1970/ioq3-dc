@@ -5,7 +5,8 @@
 
 qhandle_t g_8c525aa0, g_8c525ca0, g_8c525ca4, g_8c525ca8, g_8c525cac;
 int dc_2dTime;
-static float scaleX, scaleY;
+static float scaleX, scaleY, offsetX, offsetY;
+static int windowW, windowH;
 static int g_8c525cb0, g_8c525cb4, g_8c525cb8, g_8c525cbc, g_8c525cc0;
 
 int g_8c10ca00[][3] = {
@@ -210,10 +211,28 @@ font_t g_8c10d8e8 = { NULL, &g_8c525ca4, 1.0f, 1.0f, 0, 0.00390625f, 1, 1, 16, 1
 
 unsigned int g_8c10d910[] = { 0x666666ff, 0xcc3333ff, 0x22cc22ff, 0xcccc22ff, 0x4c4cffff, 0x8888ffff, 0xcc33ccff, 0xa0a0a0ff };
 
+// The rectangle is in fractions of the window; all 640x480 coordinates go into it.
+void DC_SetViewport(float x, float y, float w, float h)
+{
+    offsetX = x * windowW;
+    offsetY = y * windowH;
+    scaleX = w * windowW / 640.0f;
+    scaleY = h * windowH / 480.0f;
+}
+
+void DC_ScaleRect(int *x, int *y, int *w, int *h)
+{
+    *x = offsetX + *x * scaleX;
+    *y = offsetY + *y * scaleY;
+    *w = *w * scaleX;
+    *h = *h * scaleY;
+}
+
 void DC_InitDraw(const glconfig_t *gl)
 {
-    scaleX = gl->vidWidth / 640.0f;
-    scaleY = gl->vidHeight / 480.0f;
+    windowW = gl->vidWidth;
+    windowH = gl->vidHeight;
+    DC_SetViewport(0, 0, 1, 1);
     g_8c525ca0 = trap_R_RegisterShaderNoMip("font1");
     g_8c525ca4 = trap_R_RegisterShaderNoMip("font2");
     g_8c525ca8 = trap_R_RegisterShaderNoMip("font4");
@@ -235,7 +254,7 @@ static void SetColor(unsigned int c)
 void fn_8c07c7ec(float x, float y, float w, float h, float s1, float t1, float s2, float t2, unsigned int color, qhandle_t shader)
 {
     SetColor(color);
-    trap_R_DrawStretchPic(x * scaleX, y * scaleY, w * scaleX, h * scaleY, s1, t1, s2, t2, shader);
+    trap_R_DrawStretchPic(offsetX + x * scaleX, offsetY + y * scaleY, w * scaleX, h * scaleY, s1, t1, s2, t2, shader);
     trap_R_SetColor(NULL);
 }
 

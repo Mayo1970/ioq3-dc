@@ -41,6 +41,10 @@ static cvar_t *in_keyboardDebug     = NULL;
 
 static SDL_GameController *gamepad = NULL;
 static SDL_Joystick *stick = NULL;
+#ifdef USE_SPLITSCREEN
+#define MAX_EXTRA_PADS 3
+static SDL_GameController *extraPads[MAX_EXTRA_PADS];
+#endif
 
 static qboolean mouseAvailable = qfalse;
 static qboolean mouseActive = qfalse;
@@ -437,13 +441,48 @@ static int hat_keys[16] = {
 };
 
 
-struct
+typedef struct
 {
 	qboolean buttons[SDL_CONTROLLER_BUTTON_MAX + 1]; // +1 because old max was 16, current SDL_CONTROLLER_BUTTON_MAX is 15
 	unsigned int oldaxes;
 	int oldaaxes[MAX_JOYSTICK_AXIS];
 	unsigned int oldhats;
-} stick_state;
+} stickState_t;
+
+static stickState_t stick_state;
+#ifdef USE_SPLITSCREEN
+static stickState_t extra_state[MAX_EXTRA_PADS];
+
+static void IN_CloseExtraPads( void )
+{
+	int i;
+
+	for (i = 0; i < MAX_EXTRA_PADS; i++)
+	{
+		if (extraPads[i])
+			SDL_GameControllerClose(extraPads[i]);
+		extraPads[i] = NULL;
+	}
+	memset(extra_state, 0, sizeof (extra_state));
+	Cvar_Set( "in_numGamepads", "0" );
+}
+
+// The menus read in_numGamepads to offer the devices for a split screen game
+static void IN_OpenExtraPads( int total )
+{
+	int i, count = 0;
+
+	for (i = 0; i < total && count < MAX_EXTRA_PADS; i++)
+	{
+		if (i == in_joystickNo->integer || !SDL_IsGameController(i))
+			continue;
+		extraPads[count] = SDL_GameControllerOpen(i);
+		if (extraPads[count])
+			count++;
+	}
+	Cvar_Set( "in_numGamepads", va( "%d", count + 1 ) );
+}
+#endif
 
 
 /*
@@ -466,6 +505,10 @@ static void IN_InitJoystick( void )
 	stick = NULL;
 	gamepad = NULL;
 	memset(&stick_state, '\0', sizeof (stick_state));
+#ifdef USE_SPLITSCREEN
+	Cvar_Get( "in_numGamepads", "0", CVAR_ROM );
+	IN_CloseExtraPads();
+#endif
 
 	// SDL 2.0.4 requires SDL_INIT_JOYSTICK to be initialized separately from
 	// SDL_INIT_GAMECONTROLLER for SDL_JoystickOpen() to work correctly,
@@ -530,6 +573,10 @@ static void IN_InitJoystick( void )
 	if (SDL_IsGameController(in_joystickNo->integer))
 		gamepad = SDL_GameControllerOpen(in_joystickNo->integer);
 
+#ifdef USE_SPLITSCREEN
+	IN_OpenExtraPads( total );
+#endif
+
 	Com_DPrintf( "Joystick %d opened\n", in_joystickNo->integer );
 	Com_DPrintf( "Name:       %s\n", SDL_JoystickNameForIndex(in_joystickNo->integer) );
 	Com_DPrintf( "Axes:       %d\n", SDL_JoystickNumAxes(stick) );
@@ -567,6 +614,9 @@ static void IN_ShutdownJoystick( void )
 		SDL_JoystickClose(stick);
 		stick = NULL;
 	}
+#ifdef USE_SPLITSCREEN
+	IN_CloseExtraPads();
+#endif
 
 	SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
 	SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
@@ -687,7 +737,7 @@ static keyNum_t IN_KeyFor( SDL_GameControllerButton sdlButton )
 IN_GamepadMove
 ===============
 */
-static void IN_GamepadMove( void )
+static void IN_GamepadMove( SDL_GameController *pad, stickState_t *state, int num )
 {
 	int i;
 	int translatedAxes[MAX_JOYSTICK_AXIS];
@@ -699,11 +749,11 @@ static void IN_GamepadMove( void )
 	for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++)
 	{
 		SDL_GameControllerButton sdlButton = SDL_CONTROLLER_BUTTON_A + i;
-		qboolean pressed = SDL_GameControllerGetButton(gamepad, sdlButton);
-		if (pressed != stick_state.buttons[i])
+		qboolean pressed = SDL_GameControllerGetButton(pad, sdlButton);
+		if (pressed != state->buttons[i])
 		{
-			Com_QueueEvent(in_eventTime, SE_KEY, IN_KeyFor(sdlButton), pressed, 0, NULL);
-			stick_state.buttons[i] = pressed;
+			Com_QueueEvent(in_eventTime, SE_KEY, PAD_KEY(IN_KeyFor(sdlButton), num), pressed, 0, NULL);
+			state->buttons[i] = pressed;
 		}
 	}
 
@@ -721,8 +771,8 @@ static void IN_GamepadMove( void )
 	// check axes
 	for (i = 0; i < SDL_CONTROLLER_AXIS_MAX; i++)
 	{
-		int axis = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTX + i);
-		int oldAxis = stick_state.oldaaxes[i];
+		int axis = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX + i);
+		int oldAxis = state->oldaaxes[i];
 
 		// Smoothly ramp from dead zone to maximum value
 		float f = ((float)abs(axis) / 32767.0f - in_joystickThreshold->value) / (1.0f - in_joystickThreshold->value);
@@ -738,8 +788,8 @@ static void IN_GamepadMove( void )
 			const int posMap[SDL_CONTROLLER_AXIS_MAX] = { K_PAD0_LEFTSTICK_RIGHT, K_PAD0_LEFTSTICK_DOWN, K_PAD0_RIGHTSTICK_RIGHT, K_PAD0_RIGHTSTICK_DOWN, K_PAD0_LEFTTRIGGER, K_PAD0_RIGHTTRIGGER };
 
 			qboolean posAnalog = qfalse, negAnalog = qfalse;
-			int negKey = negMap[i];
-			int posKey = posMap[i];
+			int negKey = negMap[i] ? PAD_KEY(negMap[i], num) : 0;
+			int posKey = PAD_KEY(posMap[i], num);
 
 			if (in_joystickUseAnalog->integer)
 			{
@@ -796,7 +846,7 @@ static void IN_GamepadMove( void )
 			if (!negAnalog && negKey && oldAxis >= 0 && axis < 0)
 				Com_QueueEvent(in_eventTime, SE_KEY, negKey, qtrue, 0, NULL);
 
-			stick_state.oldaaxes[i] = axis;
+			state->oldaaxes[i] = axis;
 		}
 	}
 
@@ -806,7 +856,7 @@ static void IN_GamepadMove( void )
 		for (i = 0; i < MAX_JOYSTICK_AXIS; i++)
 		{
 			if (translatedAxesSet[i])
-				Com_QueueEvent(in_eventTime, SE_JOYSTICK_AXIS, i, translatedAxes[i], 0, NULL);
+				Com_QueueEvent(in_eventTime, SE_JOYSTICK_AXIS, i + num * MAX_JOYSTICK_AXIS, translatedAxes[i], 0, NULL);
 		}
 	}
 }
@@ -824,9 +874,17 @@ static void IN_JoyMove( void )
 	int total = 0;
 	int i = 0;
 
+#ifdef USE_SPLITSCREEN
+	for (i = 0; i < MAX_EXTRA_PADS; i++)
+	{
+		if (extraPads[i])
+			IN_GamepadMove(extraPads[i], &extra_state[i], i + 1);
+	}
+#endif
+
 	if (gamepad)
 	{
-		IN_GamepadMove();
+		IN_GamepadMove(gamepad, &stick_state, 0);
 		return;
 	}
 
@@ -1304,7 +1362,12 @@ void IN_Init( void *windowData )
 	in_mouse = Cvar_Get( "in_mouse", "1", CVAR_ARCHIVE );
 	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE );
 
+#ifdef USE_SPLITSCREEN
+	// split screen needs the gamepads, so they are on by default
+	in_joystick = Cvar_Get( "in_joystick", "1", CVAR_ARCHIVE|CVAR_LATCH );
+#else
 	in_joystick = Cvar_Get( "in_joystick", "0", CVAR_ARCHIVE|CVAR_LATCH );
+#endif
 	in_joystickThreshold = Cvar_Get( "joy_threshold", "0.15", CVAR_ARCHIVE );
 
 #if defined(PROTOCOL_HANDLER) && defined(__APPLE__)

@@ -4,11 +4,17 @@
 #define MASTER_NUMBER 1
 #define DC_PROTOCOL 43
 #define MOUSE_STEP 60
+#define MAX_PLAYERS 4
+#define MAX_DEVICES 5
 #define KEY(id, q3) { id, q3 }
 
 uiStatic_t uis;
 vmCvar_t cl_paused, dmflags, cl_cheats, g_spSkill;
-static vmCvar_t ui_debug, ui_return, ui_started;
+static vmCvar_t ui_debug, ui_return, ui_started, numGamepads;
+int dc_menuPlayer;
+// Player of each input device: 0 = keyboard and mouse, 1-4 = gamepads.
+static int devicePlayer[MAX_DEVICES];
+static int boundPads;
 int g_8c10c734 = 5, g_8c10c738 = 1;
 int g_8c5259e8, g_8c5259ec, g_8c5259f0, g_8c5259f8, g_8c2e1310;
 float g_8c5259f4;
@@ -30,6 +36,7 @@ static struct {
     { &cl_cheats, "cl_cheats", "0", CVAR_ARCHIVE },
     { &g_spSkill, "g_spSkill", "2", CVAR_ARCHIVE | CVAR_LATCH },
     { &ui_debug, "ui_debug", "0", CVAR_TEMP },
+    { &numGamepads, "in_numGamepads", "0", CVAR_ROM },
     // The engine loads the module again for each level, so these keep the state between loads.
     { &ui_return, "ui_dc_return", "0", CVAR_ROM },
     { &ui_started, "ui_dc_started", "0", CVAR_ROM },
@@ -54,6 +61,12 @@ static struct {
     { "name0" }, { "model0" }, { "color0" }, { "handicap0" }, { "sex0" }, { "run0" },
     { "joystickx0" }, { "joysticky0" }, { "mousex0" }, { "mousey0" }, { "invertmouse0" }
 };
+
+// Input settings of players 2-4; the engine reads them as cl_run1, m_yaw1 and so on.
+static struct {
+    vmCvar_t vm[L_COUNT - L_RUN];
+    int count[L_COUNT - L_RUN];
+} playerInput[MAX_PLAYERS];
 
 static const struct { int dc, q3; } keyMap[] = {
     KEY(9, K_TAB), KEY(13, K_ENTER), KEY(27, K_ESCAPE), KEY(32, K_SPACE), KEY(127, K_BACKSPACE), KEY(128, K_CAPSLOCK), KEY(130, K_PAUSE),
@@ -97,6 +110,12 @@ static char *commands[] = {
     "+strafe", "+moveleft", "+moveright", "+speed", "+attack", "+button2", "+button3", "weapnext", "weapprev", "+zoom",
     "weapon 1", "weapon 2", "weapon 3", "weapon 4", "weapon 5", "weapon 6", "weapon 7", "weapon 8", "weapon 9",
     "+scores", "messagemode", "messagemode2", "messagemode3", "messagemode4"
+};
+
+// Preset 1 of the console: { key, binding number }.
+static const int padBinds[][2] = {
+    { 196, 6 }, { 191, 7 }, { 195, 11 }, { 192, 12 }, { 198, 2 }, { 199, 14 }, { 202, 4 }, { 203, 5 },
+    { 200, 8 }, { 201, 9 }, { 183, 17 }, { 184, 18 }, { 186, 29 }, { 185, 15 }
 };
 
 void trap_Error(const char *string) Q_NO_RETURN;
@@ -237,12 +256,127 @@ static int KeyFromEngine(int key)
     return key > 32 && key < 127 ? key : 0;
 }
 
-int DC_GetBinding(int key)
+static int NumPads(void)
+{
+    return Com_Clamp(0, MAX_DEVICES - 1, numGamepads.integer);
+}
+
+static qboolean IsSplit(void)
+{
+    return trap_Cvar_VariableValue("cl_localClients") > 1;
+}
+
+qboolean DC_CanSplit(void)
+{
+    return NumPads() > 0;
+}
+
+// The device menu has room for four devices. With four gamepads, the keyboard goes with the first one.
+int DC_DeviceType(int device)
+{
+    if (NumPads() < MAX_DEVICES - 1) {
+        if (!device) {
+            return 2;
+        }
+        device--;
+    }
+    return device < NumPads() ? 1 : 0;
+}
+
+static void SetPort(int port, int player, qboolean save)
+{
+    devicePlayer[port] = player;
+    if (save) {
+        trap_Cvar_SetValue(va("port%d", port), player);
+    }
+}
+
+void DC_ResetDevices(int player, qboolean save)
+{
+    int i;
+
+    for (i = 0; i < MAX_DEVICES; i++) {
+        SetPort(i, player, save);
+    }
+}
+
+void DC_SetDevicePlayer(int device, int player, qboolean save)
+{
+    if (NumPads() == MAX_DEVICES - 1) {
+        if (!device) {
+            SetPort(0, player, save);
+        }
+        device++;
+    }
+    SetPort(device, player, save);
+}
+
+// A device without a player works for the first player, so it can close a menu that it opened.
+static int EventPlayer(int port)
+{
+    int i, first = MAX_PLAYERS;
+
+    if (devicePlayer[port] >= 0) {
+        return devicePlayer[port];
+    }
+    for (i = 0; i < MAX_DEVICES; i++) {
+        if (devicePlayer[i] >= 0 && devicePlayer[i] < first) {
+            first = devicePlayer[i];
+        }
+    }
+    return first == MAX_PLAYERS ? 0 : first;
+}
+
+void DC_PlayerCommand(const char *text)
+{
+    trap_Cmd_ExecuteText(EXEC_APPEND, IsSplit() ? va("local %d %s", dc_menuPlayer, text) : text);
+}
+
+// Each player binds only the keys of its own devices.
+static int PlayerKey(int player, int key)
+{
+    int i;
+
+    key = KeyToEngine(key);
+    if (key >= K_PAD0_A && key <= K_PAD0_TOUCHPAD) {
+        for (i = 1; i < MAX_DEVICES; i++) {
+            if (devicePlayer[i] == player) {
+                return PAD_KEY(key, i - 1);
+            }
+        }
+        return -1;
+    }
+    return devicePlayer[0] == player ? key : -1;
+}
+
+static void BindPads(void)
+{
+    char text[256];
+    int pad, i;
+
+    for (pad = boundPads; pad < NumPads(); pad++) {
+        for (i = K_PAD0_A; i <= K_PAD0_TOUCHPAD; i++) {
+            trap_Key_GetBindingBuf(PAD_KEY(i, pad), text, sizeof(text));
+            if (text[0]) {
+                break;
+            }
+        }
+        if (i <= K_PAD0_TOUCHPAD) {
+            continue;
+        }
+        for (i = 0; i < ARRAY_LEN(padBinds); i++) {
+            trap_Key_SetBinding(PAD_KEY(KeyToEngine(padBinds[i][0]), pad), commands[padBinds[i][1]]);
+        }
+    }
+    boundPads = max(boundPads, NumPads());
+}
+
+int DC_GetBinding(int player, int key)
 {
     char text[256];
     int i;
 
-    key = KeyToEngine(key);
+    key = PlayerKey(player, key);
     if (key < 0) {
         return 0;
     }
@@ -256,11 +390,11 @@ int DC_GetBinding(int key)
 }
 
 // Binds of other commands (console, screenshot) are not in the menu, so a clear must keep them.
-void DC_SetBinding(int key, int id)
+void DC_SetBinding(int player, int key, int id)
 {
-    int q3 = KeyToEngine(key);
+    int q3 = PlayerKey(player, key);
 
-    if (q3 >= 0 && (id || DC_GetBinding(key))) {
+    if (q3 >= 0 && (id || DC_GetBinding(player, key))) {
         trap_Key_SetBinding(q3, id ? commands[id] : "");
     }
 }
@@ -340,10 +474,42 @@ void DC_QueryMaster(void)
     trap_Cmd_ExecuteText(EXEC_APPEND, va("globalservers %d %d empty full\n", MASTER_NUMBER, DC_PROTOCOL));
 }
 
+static void SetInput(const char *suffix, vmCvar_t *run, vmCvar_t *joyx, vmCvar_t *joyy, vmCvar_t *mousex, vmCvar_t *mousey, vmCvar_t *invert)
+{
+    trap_Cvar_SetValue(va("cl_run%s", suffix), run->integer);
+    trap_Cvar_SetValue(va("m_yaw%s", suffix), 0.022f * mousex->value / 20);
+    trap_Cvar_SetValue(va("m_pitch%s", suffix), (invert->integer ? -0.022f : 0.022f) * mousey->value / 20);
+    trap_Cvar_SetValue(va("j_yaw%s", suffix), -0.022f * joyx->value / 3);
+    trap_Cvar_SetValue(va("j_pitch%s", suffix), 0.022f * joyy->value / 3);
+}
+
+static void ApplyPlayerInput(qboolean all)
+{
+    int player, i;
+
+    for (player = 1; player < MAX_PLAYERS; player++) {
+        vmCvar_t *vm = playerInput[player].vm;
+        qboolean changed = all;
+
+        for (i = 0; i < L_COUNT - L_RUN; i++) {
+            trap_Cvar_Update(&vm[i]);
+            if (vm[i].modificationCount != playerInput[player].count[i]) {
+                playerInput[player].count[i] = vm[i].modificationCount;
+                changed = qtrue;
+            }
+        }
+        if (changed) {
+            SetInput(va("%d", player), &vm[0], &vm[1], &vm[2], &vm[3], &vm[4], &vm[5]);
+        }
+    }
+}
+
 static void ApplyLinks(qboolean all)
 {
     int i;
     qboolean input = qfalse;
+
+    ApplyPlayerInput(all);
 
     for (i = 0; i < L_COUNT; i++) {
         trap_Cvar_Update(&links[i].vm);
@@ -363,17 +529,18 @@ static void ApplyLinks(qboolean all)
     }
     // At startup the engine keeps the input settings of its own config.
     if (input && !all) {
-        trap_Cvar_SetValue("cl_run", links[L_RUN].vm.integer);
-        trap_Cvar_SetValue("m_yaw", 0.022f * links[L_MOUSEX].vm.value / 20);
-        trap_Cvar_SetValue("m_pitch", (links[L_INVERT].vm.integer ? -0.022f : 0.022f) * links[L_MOUSEY].vm.value / 20);
-        trap_Cvar_SetValue("j_yaw", -0.022f * links[L_JOYX].vm.value / 3);
-        trap_Cvar_SetValue("j_pitch", 0.022f * links[L_JOYY].vm.value / 3);
+        SetInput("", &links[L_RUN].vm, &links[L_JOYX].vm, &links[L_JOYY].vm, &links[L_MOUSEX].vm, &links[L_MOUSEY].vm, &links[L_INVERT].vm);
     }
+}
+
+static char *PlayerCvar(const char *name, int player)
+{
+    return va("%.*s%d", (int)strlen(name) - 1, name, player);
 }
 
 static void InitMenus(void)
 {
-    int i;
+    int i, player;
 
     memset(&uis, 0, sizeof(uis));
     uis.startTime = uis.realtime = trap_Milliseconds();
@@ -381,14 +548,24 @@ static void InitMenus(void)
         trap_Cvar_Register(cvarTable[i].cvar, cvarTable[i].name, cvarTable[i].def, cvarTable[i].flags);
     }
     for (i = 0; i < ARRAY_LEN(playerCvars); i++) {
-        trap_Cvar_Create(playerCvars[i].name, playerCvars[i].def, CVAR_ARCHIVE);
+        for (player = 0; player < MAX_PLAYERS; player++) {
+            trap_Cvar_Create(PlayerCvar(playerCvars[i].name, player), playerCvars[i].def, CVAR_ARCHIVE);
+        }
     }
     trap_Cvar_Create("color", "4", CVAR_USERINFO | CVAR_ARCHIVE);
-    trap_Cvar_Create("port0", "0", 0);
+    for (i = 0; i < MAX_DEVICES; i++) {
+        trap_Cvar_Create(va("port%d", i), "0", 0);
+        devicePlayer[i] = Com_Clamp(-1, MAX_PLAYERS - 1, trap_Cvar_VariableValue(va("port%d", i)));
+    }
     trap_Cvar_Create("dc_track", "0", CVAR_ROM);
     trap_Cvar_Set("dc_track", "0");
     for (i = 0; i < L_COUNT; i++) {
         trap_Cvar_Register(&links[i].vm, links[i].name, "", CVAR_ARCHIVE);
+    }
+    for (player = 1; player < MAX_PLAYERS; player++) {
+        for (i = L_RUN; i < L_COUNT; i++) {
+            trap_Cvar_Register(&playerInput[player].vm[i - L_RUN], PlayerCvar(links[i].name, player), "", CVAR_ARCHIVE);
+        }
     }
     ApplyLinks(qtrue);
     trap_GetGlconfig(&glconfig);
@@ -412,16 +589,22 @@ static void OpenMain(void)
 
 static void KeyEvent(int key, qboolean down)
 {
-    int dc;
+    int dc, port = 0;
 
     // The console sent the typed character and its key together; the engine sends the key first.
     if (key & K_CHAR_FLAG) {
         key &= ~K_CHAR_FLAG;
         if (pendingKey && key > 32 && key < 127) {
-            fn_8c0ae618(0, key, pendingKey);
+            fn_8c0ae618(EventPlayer(0), key, pendingKey);
         }
         pendingKey = 0;
         return;
+    }
+    if (key >= K_PAD1_A && key <= K_PAD3_LAST) {
+        port = 2 + (key - K_PAD1_A) / PAD_NUM_KEYS;
+        key = K_PAD0_A + (key - K_PAD1_A) % PAD_NUM_KEYS;
+    } else if (key >= K_PAD0_A && key <= K_PAD0_TOUCHPAD) {
+        port = 1;
     }
     dc = KeyFromEngine(key);
     if (!dc) {
@@ -436,7 +619,7 @@ static void KeyEvent(int key, qboolean down)
         pendingKey = dc;
         return;
     }
-    fn_8c0ae618(0, dc, dc);
+    fn_8c0ae618(EventPlayer(port), dc, dc);
 }
 
 // As on the console, mouse movement steps through the items.
@@ -453,7 +636,7 @@ static void MouseEvent(int dx, int dy)
     }
     if (key) {
         mouseX = mouseY = 0;
-        fn_8c0ae618(0, key, key);
+        fn_8c0ae618(EventPlayer(0), key, key);
     }
 }
 
@@ -466,6 +649,7 @@ static void Refresh(int time)
     for (i = 0; i < ARRAY_LEN(cvarTable); i++) {
         trap_Cvar_Update(cvarTable[i].cvar);
     }
+    BindPads();
     ApplyLinks(qfalse);
     if (trap_Key_GetCatcher() & KEYCATCH_UI) {
         // The console cleared the frame; here old pixels stay where a menu draws nothing.
@@ -536,7 +720,8 @@ static void DrawConnectScreen(qboolean overlay)
 static qboolean ConsoleCommand(void)
 {
     if (!Q_stricmp(Cmd_Argv(0), "ui_dc_vote")) {
-        fn_8c0aea14(10, 1);
+        dc_menuPlayer = EventPlayer(0);
+        fn_8c0aea14(10, 1 << dc_menuPlayer);
         return qtrue;
     }
     return fn_8c0ae5e0();
@@ -567,7 +752,8 @@ Q_EXPORT intptr_t vmMain(int command, int arg0, int arg1, int arg2, int arg3, in
         if (arg0 == UIMENU_MAIN || arg0 == UIMENU_NEED_CD || arg0 == UIMENU_BAD_CD_KEY) {
             OpenMain();
         } else if (arg0 == UIMENU_INGAME) {
-            fn_8c0aea14(2, -1);
+            dc_menuPlayer = arg1 & (MAX_PLAYERS - 1);
+            fn_8c0aea14(2, IsSplit() ? 1 << dc_menuPlayer : -1);
         } else if (arg0 == UIMENU_NONE) {
             fn_8c0aea14(0, 0);
         }

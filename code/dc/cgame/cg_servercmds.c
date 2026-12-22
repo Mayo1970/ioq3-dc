@@ -108,7 +108,7 @@ static void CG_ConfigStringModified(void)
     } else if (num == CS_VOTE_TIME) {
         cgs.voteTime = atoi(str);
         cgs.voteModified = qtrue;
-        if (cgs.voteTime) {
+        if (cgs.voteTime && !dc_view) {
             trap_SendConsoleCommand("ui_dc_vote\n");
         }
     } else if (num == CS_VOTE_YES) {
@@ -127,7 +127,7 @@ static void CG_ConfigStringModified(void)
         if (str[0] != '*' && cgs.loading) {
             cgs.gameSounds[num - CS_SOUNDS] = DC_RegisterSound(str);
         }
-    } else if (num >= CS_PLAYERS && num < CS_PLAYERS + MAX_CLIENTS) {
+    } else if (num >= CS_PLAYERS && num < CS_PLAYERS + MAX_CLIENTS && !dc_view) {
         CG_NewClientInfo(num - CS_PLAYERS);
     }
 }
@@ -174,6 +174,26 @@ static void CG_MapRestart(void)
     }
 }
 
+// The server sends most messages to each local player, but one line is enough.
+void CG_Print(const char *text)
+{
+    static struct { char text[128]; int view, time; } recent[16];
+    static int next;
+    int i;
+
+    for (i = 0; i < (int)ARRAY_LEN(recent); i++) {
+        if (recent[i].view != dc_view && abs(dc_cl.time - recent[i].time) < 500
+            && !strncmp(text, recent[i].text, sizeof(recent[i].text) - 1)) {
+            return;
+        }
+    }
+    Com_Printf("%s", text);
+    Q_strncpyz(recent[next].text, text, sizeof(recent[next].text));
+    recent[next].view = dc_view;
+    recent[next].time = dc_cl.time;
+    next = (next + 1) % ARRAY_LEN(recent);
+}
+
 static void CG_ServerCommand(void)
 {
     const char *cmd;
@@ -195,7 +215,7 @@ static void CG_ServerCommand(void)
     }
 
     if (!strcmp(cmd, "print")) {
-        Com_Printf("%s", GetArg(1));
+        CG_Print(GetArg(1));
         return;
     }
 
