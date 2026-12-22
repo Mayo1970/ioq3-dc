@@ -24,7 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/qcommon.h"
 #include "client.h"
 
-#ifdef LEGACY_PROTOCOL
+#if defined(LEGACY_PROTOCOL) && !defined(USE_PROTOCOL_43)
 /*
 ==============
 CL_Netchan_Encode
@@ -150,9 +150,12 @@ CL_Netchan_Transmit
 ================
 */
 void CL_Netchan_Transmit( netchan_t *chan, msg_t* msg ) {
+#ifdef USE_PROTOCOL_43
+	if ( !chan->compat )
+#endif
 	MSG_WriteByte( msg, clc_EOF );
 
-#ifdef LEGACY_PROTOCOL
+#if defined(LEGACY_PROTOCOL) && !defined(USE_PROTOCOL_43)
 	if(chan->compat)
 		CL_Netchan_Encode(msg);
 #endif
@@ -178,7 +181,7 @@ qboolean CL_Netchan_Process( netchan_t *chan, msg_t *msg ) {
 	if (!ret)
 		return qfalse;
 
-#ifdef LEGACY_PROTOCOL
+#if defined(LEGACY_PROTOCOL) && !defined(USE_PROTOCOL_43)
 	if(chan->compat)
 		CL_Netchan_Decode(msg);
 #endif

@@ -789,6 +789,10 @@ static void SV_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 	MSG_BeginReadingOOB( msg );
 	MSG_ReadLong( msg );		// skip the -1 marker
 
+#ifdef USE_PROTOCOL_43
+	// protocol 43 clients send plain text; compressed data starts with its size, below 1024
+	if ( msg->cursize > 12 && msg->data[12] < 4 )
+#endif
 	if (!Q_strncmp("connect", (char *) &msg->data[4], 7)) {
 		Huff_Decompress(msg, 12);
 	}
@@ -835,6 +839,9 @@ void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 	client_t	*cl;
 	int			qport;
 
+#ifdef USE_PROTOCOL_43
+	msg->compat = qfalse;
+#endif
 	// check for connectionless packet (0xffffffff) first
 	if ( msg->cursize >= 4 && *(int *)msg->data == -1) {
 		SV_ConnectionlessPacket( from, msg );
@@ -870,6 +877,9 @@ void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 		}
 
 		// make sure it is a valid, in sequence packet
+#ifdef USE_PROTOCOL_43
+		msg->compat = cl->compat;
+#endif
 		if (SV_Netchan_Process(cl, msg)) {
 			// zombie clients still need to do the Netchan_Process
 			// to make sure they don't need to retransmit the final

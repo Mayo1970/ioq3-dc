@@ -157,6 +157,11 @@ static void SV_WriteSnapshotToClient( client_t *client, msg_t *msg ) {
 	// NOTE, MRE: now sent at the start of every message from server to client
 	// let the client know which reliable clientCommands we have received
 	//MSG_WriteLong( msg, client->lastClientCommand );
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		MSG_WriteLong( msg, client->lastClientCommand );
+	}
+#endif
 
 	// send over the current server time so the client can drift
 	// its view of time to try to match
@@ -208,6 +213,39 @@ static void SV_WriteSnapshotToClient( client_t *client, msg_t *msg ) {
 }
 
 
+#ifdef USE_PROTOCOL_43
+/*
+==================
+SV_WriteDummySnapshotToClient
+
+While a client downloads a pk3 using the legacy protocol they need
+a snapshot to update the reliableAcknowledge. This dummy snapshot
+does not include areabits, entities, or player state updates.
+==================
+*/
+void SV_WriteDummySnapshotToClient( client_t *client, msg_t *msg ) {
+	playerState_t	ps;
+	int				snapFlags = svs.snapFlagServerBit;
+
+	if ( client->rateDelayed ) {
+		snapFlags |= SNAPFLAG_RATE_DELAYED;
+	}
+	if ( client->state != CS_ACTIVE ) {
+		snapFlags |= SNAPFLAG_NOT_ACTIVE;
+	}
+
+	MSG_WriteByte( msg, svc_snapshot );
+	MSG_WriteLong( msg, client->lastClientCommand );
+	MSG_WriteLong( msg, sv.time + client->oldServerTime );
+	MSG_WriteByte( msg, 0 );			// no delta
+	MSG_WriteByte( msg, snapFlags );
+	MSG_WriteByte( msg, 0 );			// no areabits
+
+	Com_Memset( &ps, 0, sizeof(ps) );
+	MSG_WriteDeltaPlayerstate( msg, &ps, &ps );
+	MSG_WriteBits( msg, MAX_GENTITIES - 1, GENTITYNUM_BITS );
+}
+#endif
 /*
 ==================
 SV_UpdateServerCommandsToClient
@@ -608,8 +646,17 @@ void SV_SendClientSnapshot( client_t *client ) {
 	}
 
 	MSG_Init (&msg, msg_buf, sizeof(msg_buf));
+#ifdef USE_PROTOCOL_43
+	if ( client->compat ) {
+		MSG_InitOOB( &msg, msg_buf, sizeof(msg_buf) );
+		msg.compat = qtrue;
+	}
+#endif
 	msg.allowoverflow = qtrue;
 
+#ifdef USE_PROTOCOL_43
+	if ( !msg.compat )
+#endif
 	// NOTE, MRE: all server->client messages now acknowledge
 	// let the client know which reliable clientCommands we have received
 	MSG_WriteLong( &msg, client->lastClientCommand );

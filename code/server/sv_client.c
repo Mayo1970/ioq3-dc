@@ -736,6 +736,12 @@ static void SV_SendClientGameState( client_t *client ) {
 
 	MSG_Init( &msg, msgBuffer, sizeof( msgBuffer ) );
 
+#ifdef USE_PROTOCOL_43
+	if ( client->compat ) {
+		MSG_InitOOB( &msg, msgBuffer, sizeof( msgBuffer ) );
+		msg.compat = qtrue;
+	} else
+#endif
 	// NOTE, MRE: all server->client messages now acknowledge
 	// let the client know which reliable clientCommands we have received
 	MSG_WriteLong( &msg, client->lastClientCommand );
@@ -770,9 +776,17 @@ static void SV_SendClientGameState( client_t *client ) {
 		MSG_WriteDeltaEntity( &msg, &nullstate, base, qtrue );
 	}
 
+#ifdef USE_PROTOCOL_43
+	if ( msg.compat ) {
+		MSG_WriteByte( &msg, 0 );
+	} else {
+#endif
 	MSG_WriteByte( &msg, svc_EOF );
 
 	MSG_WriteLong( &msg, client - svs.clients);
+#ifdef USE_PROTOCOL_43
+	}
+#endif
 
 	// write the checksum feed
 	MSG_WriteLong( &msg, sv.checksumFeed);
@@ -1042,6 +1056,9 @@ int SV_WriteDownloadToClient(client_t *cl, msg_t *msg)
 			MSG_WriteByte( msg, svc_download );
 			MSG_WriteShort( msg, 0 ); // client is expecting block zero
 			MSG_WriteLong( msg, -1 ); // illegal file size
+#ifdef USE_PROTOCOL_43
+			if ( !msg->compat )
+#endif
 			MSG_WriteString( msg, errorMessage );
 
 			*cl->downloadName = 0;
@@ -1190,12 +1207,22 @@ int SV_SendDownloadMessages(void)
 		if(cl->state && *cl->downloadName)
 		{
 			MSG_Init(&msg, msgBuffer, sizeof(msgBuffer));
+#ifdef USE_PROTOCOL_43
+			if ( cl->compat ) {
+				MSG_InitOOB( &msg, msgBuffer, sizeof(msgBuffer) );
+				msg.compat = qtrue;
+				SV_WriteDummySnapshotToClient( cl, &msg );
+			} else
+#endif
 			MSG_WriteLong(&msg, cl->lastClientCommand);
 			
 			retval = SV_WriteDownloadToClient(cl, &msg);
 				
 			if(retval)
 			{
+#ifdef USE_PROTOCOL_43
+				if ( !msg.compat )
+#endif
 				MSG_WriteByte(&msg, svc_EOF);
 				SV_Netchan_Transmit(cl, &msg);
 				numDLs += retval;
@@ -1236,6 +1263,11 @@ static void SV_VerifyPaks_f( client_t *cl ) {
 	int nServerChkSum[1024];
 	const char *pPaks, *pArg;
 	qboolean bGood = qtrue;
+	qboolean compat = qfalse;
+
+#ifdef USE_PROTOCOL_43
+	compat = cl->compat;
+#endif
 
 	// if we are pure, we "expect" the client to load certain things from 
 	// certain pk3 files, namely we want the client to have loaded the
@@ -1245,15 +1277,19 @@ static void SV_VerifyPaks_f( client_t *cl ) {
 
 		nChkSum1 = nChkSum2 = 0;
 		// we run the game, so determine which cgame and ui the client "should" be running
-		bGood = (FS_FileIsInPAK("vm/cgame.qvm", &nChkSum1) == 1);
+		bGood = (FS_FileIsInPAK("vm/cgame.qvm", compat, &nChkSum1) == 1);
 		if (bGood)
-			bGood = (FS_FileIsInPAK("vm/ui.qvm", &nChkSum2) == 1);
+			bGood = (FS_FileIsInPAK("vm/ui.qvm", compat, &nChkSum2) == 1);
 
 		nClientPaks = Cmd_Argc();
 
 		// start at arg 2 ( skip serverId cl_paks )
 		nCurArg = 1;
 
+#ifdef USE_PROTOCOL_43
+		// "cl_paks" of protocol 43 has no server id
+		if ( !compat ) {
+#endif
 		pArg = Cmd_Argv(nCurArg++);
 		if(!pArg) {
 			bGood = qfalse;
@@ -1269,13 +1305,16 @@ static void SV_VerifyPaks_f( client_t *cl ) {
 				return;
 			}
 		}
+#ifdef USE_PROTOCOL_43
+		}
+#endif
 	
 		// we basically use this while loop to avoid using 'goto' :)
 		while (bGood) {
 
 			// must be at least 6: "cl_paks cgame ui @ firstref ... numChecksums"
 			// numChecksums is encoded
-			if (nClientPaks < 6) {
+			if (nClientPaks < (compat ? 5 : 6)) {
 				bGood = qfalse;
 				break;
 			}
@@ -1303,11 +1342,11 @@ static void SV_VerifyPaks_f( client_t *cl ) {
 			}
 
 			// store number to compare against (minus one cause the last is the number of checksums)
-			nClientPaks = i - 1;
+			nClientPaks = compat ? i : i - 1;
 
 			// make sure none of the client check sums are the same
 			// so the client can't send 5 the same checksums
-			for (i = 0; i < nClientPaks; i++) {
+			for (i = 0; i < nClientPaks && !compat; i++) {
 				for (j = 0; j < nClientPaks; j++) {
 					if (i == j)
 						continue;
@@ -1323,7 +1362,7 @@ static void SV_VerifyPaks_f( client_t *cl ) {
 				break;
 
 			// get the pure checksums of the pk3 files loaded by the server
-			pPaks = FS_LoadedPakPureChecksums();
+			pPaks = FS_LoadedPakPureChecksums(compat);
 			Cmd_TokenizeString( pPaks );
 			nServerPaks = Cmd_Argc();
 			if (nServerPaks > 1024)
@@ -1355,7 +1394,7 @@ static void SV_VerifyPaks_f( client_t *cl ) {
 				nChkSum1 ^= nClientChkSum[i];
 			}
 			nChkSum1 ^= nClientPaks;
-			if (nChkSum1 != nClientChkSum[nClientPaks]) {
+			if (!compat && nChkSum1 != nClientChkSum[nClientPaks]) {
 				bGood = qfalse;
 				break;
 			}
@@ -1549,6 +1588,9 @@ typedef struct {
 static ucmd_t ucmds[] = {
 	{"userinfo", SV_UpdateUserinfo_f},
 	{"disconnect", SV_Disconnect_f},
+#ifdef USE_PROTOCOL_43
+	{"cl_paks", SV_VerifyPaks_f},
+#endif
 	{"cp", SV_VerifyPaks_f},
 	{"vdr", SV_ResetPureClient_f},
 	{"download", SV_BeginDownload_f},
@@ -1720,6 +1762,11 @@ static void SV_UserMove( client_t *cl, msg_t *msg, qboolean delta ) {
 	oldcmd = &nullcmd;
 	for ( i = 0 ; i < cmdCount ; i++ ) {
 		cmd = &cmds[i];
+#ifdef USE_PROTOCOL_43
+		if ( msg->compat )
+			MSG43_ReadDeltaUsercmd( msg, oldcmd, cmd );
+		else
+#endif
 		MSG_ReadDeltaUsercmdKey( msg, key, oldcmd, cmd );
 		oldcmd = cmd;
 	}
@@ -1911,6 +1958,9 @@ void SV_ExecuteClientMessage( client_t *cl, msg_t *msg ) {
 	int			c;
 	int			serverId;
 
+#ifdef USE_PROTOCOL_43
+	if ( !msg->compat )
+#endif
 	MSG_Bitstream(msg);
 
 	serverId = MSG_ReadLong( msg );
@@ -1977,6 +2027,11 @@ void SV_ExecuteClientMessage( client_t *cl, msg_t *msg ) {
 	do {
 		c = MSG_ReadByte( msg );
 
+#ifdef USE_PROTOCOL_43
+		if ( msg->compat && c == -1 ) {
+			c = clc_EOF;
+		}
+#endif
 		if ( c == clc_EOF ) {
 			break;
 		}

@@ -30,6 +30,7 @@ set(CLIENT_SOURCES
     ${SOURCE_DIR}/client/snd_main.c
     ${SOURCE_DIR}/client/snd_codec.c
     ${SOURCE_DIR}/client/snd_codec_wav.c
+    ${SOURCE_DIR}/client/snd_codec_adp.c
     ${SOURCE_DIR}/client/snd_codec_ogg.c
     ${SOURCE_DIR}/client/snd_codec_opus.c
     ${SOURCE_DIR}/client/qal.c
@@ -59,6 +60,10 @@ endif()
 
 if(USE_VOIP)
     list(APPEND CLIENT_DEFINITIONS USE_VOIP)
+endif()
+
+if(USE_PROTOCOL_43 AND NOT BUILD_STANDALONE)
+    list(APPEND CLIENT_DEFINITIONS USE_PROTOCOL_43)
 endif()
 
 if(USE_MUMBLE)

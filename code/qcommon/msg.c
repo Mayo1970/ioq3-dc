@@ -119,6 +119,12 @@ void MSG_WriteBits( msg_t *msg, int value, int bits ) {
 		bits = -bits;
 	}
 
+#ifdef USE_PROTOCOL_43
+	if ( msg->oob && msg->compat ) {
+		MSG43_WriteBits( msg, value, bits );
+		return;
+	}
+#endif
 	if ( msg->oob ) {
 		if ( msg->cursize + ( bits >> 3 ) > msg->maxsize ) {
 			msg->overflowed = qtrue;
@@ -192,6 +198,11 @@ int MSG_ReadBits( msg_t *msg, int bits ) {
 		sgn = qfalse;
 	}
 
+#ifdef USE_PROTOCOL_43
+	if ( msg->oob && msg->compat ) {
+		value = MSG43_ReadBits( msg, bits );
+	} else
+#endif
 	if (msg->oob) {
 		if (msg->readcount + (bits>>3) > msg->cursize) {
 			msg->readcount = msg->cursize + 1;
@@ -287,6 +298,11 @@ void MSG_WriteByte( msg_t *sb, int c ) {
 
 void MSG_WriteData( msg_t *buf, const void *data, int length ) {
 	int i;
+#ifdef USE_PROTOCOL_43
+	if ( buf->compat ) {
+		MSG43_AlignWrite( buf );
+	}
+#endif
 	for(i=0;i<length;i++) {
 		MSG_WriteByte(buf, ((byte *)data)[i]);
 	}
@@ -447,6 +463,11 @@ float MSG_ReadFloat( msg_t *msg ) {
 char *MSG_ReadString( msg_t *msg ) {
 	static char	string[MAX_STRING_CHARS];
 	int		l,c;
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		MSG43_AlignRead( msg );
+	}
+#endif
 	
 	l = 0;
 	do {
@@ -477,6 +498,11 @@ char *MSG_ReadString( msg_t *msg ) {
 char *MSG_ReadBigString( msg_t *msg ) {
 	static char	string[BIG_INFO_STRING];
 	int		l,c;
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		MSG43_AlignRead( msg );
+	}
+#endif
 	
 	l = 0;
 	do {
@@ -507,6 +533,11 @@ char *MSG_ReadBigString( msg_t *msg ) {
 char *MSG_ReadStringLine( msg_t *msg ) {
 	static char	string[MAX_STRING_CHARS];
 	int		l,c;
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		MSG43_AlignRead( msg );
+	}
+#endif
 
 	l = 0;
 	do {
@@ -540,6 +571,12 @@ float MSG_ReadAngle16( msg_t *msg ) {
 
 void MSG_ReadData( msg_t *msg, void *data, int len ) {
 	int		i;
+
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		MSG43_AlignRead( msg );
+	}
+#endif
 
 	for (i=0 ; i<len ; i++) {
 		((byte *)data)[i] = MSG_ReadByte (msg);
@@ -822,6 +859,13 @@ void MSG_WriteDeltaEntity( msg_t *msg, struct entityState_s *from, struct entity
 	float		fullFloat;
 	int			*fromF, *toF;
 
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		MSG43_WriteDeltaEntity( msg, from, to, force );
+		return;
+	}
+#endif
+
 	numFields = ARRAY_LEN( entityStateFields );
 
 	// all fields should be 32 bits to avoid any compiler packing issues
@@ -939,6 +983,13 @@ void MSG_ReadDeltaEntity( msg_t *msg, entityState_t *from, entityState_t *to,
 	int			print;
 	int			trunc;
 	int			startBit, endBit;
+
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		MSG43_ReadDeltaEntity( msg, from, to, number );
+		return;
+	}
+#endif
 
 	if ( number < 0 || number >= MAX_GENTITIES) {
 		Com_Error( ERR_DROP, "Bad delta entity number: %i", number );
@@ -1129,6 +1180,13 @@ void MSG_WriteDeltaPlayerstate( msg_t *msg, struct playerState_s *from, struct p
 	float			fullFloat;
 	int				trunc, lc;
 
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		MSG43_WriteDeltaPlayerstate( msg, from, to );
+		return;
+	}
+#endif
+
 	if (!from) {
 		from = &dummy;
 		Com_Memset (&dummy, 0, sizeof(dummy));
@@ -1278,6 +1336,13 @@ void MSG_ReadDeltaPlayerstate (msg_t *msg, playerState_t *from, playerState_t *t
 	int			*fromF, *toF;
 	int			trunc;
 	playerState_t	dummy;
+
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		MSG43_ReadDeltaPlayerstate( msg, from, to );
+		return;
+	}
+#endif
 
 	if ( !from ) {
 		from = &dummy;

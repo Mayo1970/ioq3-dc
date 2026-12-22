@@ -132,6 +132,8 @@ void S_CodecInit(void)
 	S_CodecRegister(&ogg_codec);
 #endif
 
+	S_CodecRegister(&adp_codec);
+
 // Register wav codec last so that it is always tried first when a file extension was not found
 	S_CodecRegister(&wav_codec);
 }

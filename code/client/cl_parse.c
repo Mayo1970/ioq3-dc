@@ -211,6 +211,14 @@ void CL_ParseSnapshot( msg_t *msg ) {
 	// get the reliable sequence acknowledge number
 	// NOTE: now sent with all server to client messages
 	//clc.reliableAcknowledge = MSG_ReadLong( msg );
+#ifdef USE_PROTOCOL_43
+	if ( msg->compat ) {
+		clc.reliableAcknowledge = MSG_ReadLong( msg );
+		if ( clc.reliableAcknowledge < clc.reliableSequence - MAX_RELIABLE_COMMANDS ) {
+			clc.reliableAcknowledge = clc.reliableSequence;
+		}
+	}
+#endif
 
 	// read in the new snapshot to a temporary buffer
 	// we will only copy to cl.snap if it is valid
@@ -483,6 +491,11 @@ void CL_ParseGamestate( msg_t *msg ) {
 	while ( 1 ) {
 		cmd = MSG_ReadByte( msg );
 
+#ifdef USE_PROTOCOL_43
+		if ( msg->compat && cmd == 0 ) {
+			break;
+		}
+#endif
 		if ( cmd == svc_EOF ) {
 			break;
 		}
@@ -518,9 +531,19 @@ void CL_ParseGamestate( msg_t *msg ) {
 		}
 	}
 
+#ifdef USE_PROTOCOL_43
+	// no client number in protocol 43, and no checksum feed in its demos
+	if ( msg->compat ) {
+		clc.clientNum = 0;
+		clc.checksumFeed = msg->readcount + 4 <= msg->cursize ? MSG_ReadLong( msg ) : 0;
+	} else {
+#endif
 	clc.clientNum = MSG_ReadLong(msg);
 	// read the checksum feed
 	clc.checksumFeed = MSG_ReadLong( msg );
+#ifdef USE_PROTOCOL_43
+	}
+#endif
 
 	// save old gamedir
 	Cvar_VariableStringBuffer("fs_game", oldGame, sizeof(oldGame));
@@ -585,6 +608,11 @@ void CL_ParseDownload ( msg_t *msg ) {
 
 		if (clc.downloadSize < 0)
 		{
+#ifdef USE_PROTOCOL_43
+			if ( msg->compat ) {
+				Com_Error( ERR_DROP, "The server refused the download" );
+			}
+#endif
 			Com_Error( ERR_DROP, "%s", MSG_ReadString( msg ) );
 			return;
 		}
@@ -597,6 +625,10 @@ void CL_ParseDownload ( msg_t *msg ) {
 		return;
 	}
 	
+#ifdef USE_PROTOCOL_43
+	// an empty block has no data to align to
+	if ( size || !msg->compat )
+#endif
 	MSG_ReadData(msg, data, size);
 
 	if((clc.downloadBlock & 0xFFFF) != block)
@@ -864,6 +896,10 @@ void CL_ParseServerMessage( msg_t *msg ) {
 		Com_Printf ("------------------\n");
 	}
 
+#ifdef USE_PROTOCOL_43
+	// protocol 43 has this number in the snapshot
+	if ( !msg->compat ) {
+#endif
 	MSG_Bitstream(msg);
 
 	// get the reliable sequence acknowledge number
@@ -872,6 +908,9 @@ void CL_ParseServerMessage( msg_t *msg ) {
 	if ( clc.reliableAcknowledge < clc.reliableSequence - MAX_RELIABLE_COMMANDS ) {
 		clc.reliableAcknowledge = clc.reliableSequence;
 	}
+#ifdef USE_PROTOCOL_43
+	}
+#endif
 
 	//
 	// parse the message
@@ -884,6 +923,11 @@ void CL_ParseServerMessage( msg_t *msg ) {
 
 		cmd = MSG_ReadByte( msg );
 
+#ifdef USE_PROTOCOL_43
+		if ( msg->compat && cmd == -1 ) {
+			cmd = svc_EOF;
+		}
+#endif
 		if (cmd == svc_EOF) {
 			SHOWNET( msg, "END OF MESSAGE" );
 			break;

@@ -138,6 +138,11 @@ void Netchan_TransmitNextFragment( netchan_t *chan ) {
 	MSG_WriteShort( &send, fragmentLength );
 	MSG_WriteData( &send, chan->unsentBuffer + chan->unsentFragmentStart, fragmentLength );
 
+#ifdef USE_PROTOCOL_43
+	if ( chan->compat ) {
+		Netchan43_Scramble( &send );
+	}
+#endif
 	// send the datagram
 	NET_SendPacket(chan->sock, send.cursize, send.data, chan->remoteAddress);
 	
@@ -213,6 +218,11 @@ void Netchan_Transmit( netchan_t *chan, int length, const byte *data ) {
 
 	MSG_WriteData( &send, data, length );
 
+#ifdef USE_PROTOCOL_43
+	if ( chan->compat ) {
+		Netchan43_Scramble( &send );
+	}
+#endif
 	// send the datagram
 	NET_SendPacket( chan->sock, send.cursize, send.data, chan->remoteAddress );
 
@@ -248,6 +258,11 @@ qboolean Netchan_Process( netchan_t *chan, msg_t *msg ) {
 
 	// XOR unscramble all data in the packet after the header
 //	Netchan_UnScramblePacket( msg );
+#ifdef USE_PROTOCOL_43
+	if ( chan->compat ) {
+		Netchan43_UnScramble( msg );
+	}
+#endif
 
 	// get sequence numbers		
 	MSG_BeginReadingOOB( msg );

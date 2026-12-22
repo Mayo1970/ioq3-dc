@@ -36,6 +36,9 @@ typedef struct {
 	qboolean	allowoverflow;	// if false, do a Com_Error
 	qboolean	overflowed;		// set to true if the buffer size failed (with allowoverflow set)
 	qboolean	oob;			// set to true if the buffer size failed (with allowoverflow set)
+#ifdef USE_PROTOCOL_43
+	qboolean	compat;			// protocol 43 message, without Huffman coding
+#endif
 	byte	*data;
 	int		maxsize;
 	int		cursize;
@@ -236,6 +239,20 @@ void Netchan_TransmitNextFragment( netchan_t *chan );
 qboolean Netchan_Process( netchan_t *chan, msg_t *msg );
 
 
+#ifdef USE_PROTOCOL_43
+void MSG43_WriteBits( msg_t *msg, int value, int bits );
+int MSG43_ReadBits( msg_t *msg, int bits );
+void MSG43_AlignWrite( msg_t *msg );
+void MSG43_AlignRead( msg_t *msg );
+void MSG43_WriteDeltaUsercmd( msg_t *msg, usercmd_t *from, usercmd_t *to );
+void MSG43_ReadDeltaUsercmd( msg_t *msg, usercmd_t *from, usercmd_t *to );
+void MSG43_WriteDeltaEntity( msg_t *msg, entityState_t *from, entityState_t *to, qboolean force );
+void MSG43_ReadDeltaEntity( msg_t *msg, entityState_t *from, entityState_t *to, int number );
+void MSG43_WriteDeltaPlayerstate( msg_t *msg, playerState_t *from, playerState_t *to );
+void MSG43_ReadDeltaPlayerstate( msg_t *msg, playerState_t *from, playerState_t *to );
+void Netchan43_Scramble( msg_t *msg );
+void Netchan43_UnScramble( msg_t *msg );
+#endif
 /*
 ==============================================================
 
@@ -245,7 +262,11 @@ PROTOCOL
 */
 
 #define	PROTOCOL_VERSION	71
+#ifdef USE_PROTOCOL_43
+#define PROTOCOL_LEGACY_VERSION	43
+#else
 #define PROTOCOL_LEGACY_VERSION	68
+#endif
 // 1.31 - 67
 
 // maintain a list of compatible protocols for demo playing
@@ -652,7 +673,7 @@ long		FS_FOpenFileRead( const char *qpath, fileHandle_t *file, qboolean uniqueFI
 // It is generally safe to always set uniqueFILE to true, because the majority of
 // file IO goes through FS_ReadFile, which Does The Right Thing already.
 
-int		FS_FileIsInPAK(const char *filename, int *pChecksum );
+int		FS_FileIsInPAK(const char *filename, qboolean compat, int *pChecksum );
 // returns 1 if a file is in the PAK file, otherwise -1
 
 int		FS_Write( const void *buffer, int len, fileHandle_t f );
@@ -702,13 +723,13 @@ qboolean FS_FilenameCompare( const char *s1, const char *s2 );
 
 const char *FS_LoadedPakNames( void );
 const char *FS_LoadedPakChecksums( void );
-const char *FS_LoadedPakPureChecksums( void );
+const char *FS_LoadedPakPureChecksums( qboolean compat );
 // Returns a space separated string containing the checksums of all loaded pk3 files.
 // Servers with sv_pure set will get this string and pass it to clients.
 
 const char *FS_ReferencedPakNames( void );
 const char *FS_ReferencedPakChecksums( void );
-const char *FS_ReferencedPakPureChecksums( void );
+const char *FS_ReferencedPakPureChecksums( qboolean compat );
 // Returns a space separated string containing the checksums of all loaded 
 // AND referenced pk3 files. Servers with sv_pure set will get this string 
 // back from clients for pure validation 
