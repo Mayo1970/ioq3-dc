@@ -388,7 +388,6 @@ void fn_8c039924(void)
 typedef struct { qhandle_t x; } one_t;
 
 void trap_S_StartLocalSound(int sfx, int channel);
-int sprintf(char *s, const char *format, ...);
 
 void CG_DrawWarmupPlayers(void)
 {
