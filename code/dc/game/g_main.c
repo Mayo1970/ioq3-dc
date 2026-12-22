@@ -78,12 +78,12 @@ static cvarTable_t gameCvarTable[] = {
     {&g_blood, "com_blood", "1", 0},
     {&g_allowVote, "g_allowVote", "1", 0},
     {&g_spSkill, "g_spSkill", "2", 0},
-    {&g_spScores1, "g_spScores1", "", 0},
-    {&g_spScores2, "g_spScores2", "", 0},
-    {&g_spScores3, "g_spScores3", "", 0},
-    {&g_spScores4, "g_spScores4", "", 0},
-    {&g_spScores5, "g_spScores5", "", 0},
-    {&g_spAwards, "g_spAwards", "", 0},
+    {&g_spScores1, "g_spScores1", "", CVAR_ARCHIVE},
+    {&g_spScores2, "g_spScores2", "", CVAR_ARCHIVE},
+    {&g_spScores3, "g_spScores3", "", CVAR_ARCHIVE},
+    {&g_spScores4, "g_spScores4", "", CVAR_ARCHIVE},
+    {&g_spScores5, "g_spScores5", "", CVAR_ARCHIVE},
+    {&g_spAwards, "g_spAwards", "", CVAR_ARCHIVE},
     {&g_localClients, "cl_localClients", "1", 0}
 };
 
