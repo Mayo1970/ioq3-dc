@@ -1,4 +1,4 @@
-name: Build
+name: Quake III Arena Dreamcast (ioq3-dc) Build
 on: [push, pull_request]
 
 jobs:
@@ -236,19 +236,20 @@ jobs:
     - name: Prepare Release Artifacts
       run: |
         mkdir release-artifacts
-        mv ${{ github.event.repository.name }}-linux-${{ needs.versions.outputs.base }}/${{ github.event.repository.name }}-${{ needs.versions.outputs.base }}.deb \
-          release-artifacts
+        # CPack names the packages after PROJECT_NAME in cmake/identity.cmake, not after the repository
+        mv ${{ github.event.repository.name }}-linux-${{ needs.versions.outputs.base }}/ioq3-${{ needs.versions.outputs.base }}.deb \
+          release-artifacts/${{ github.event.repository.name }}-${{ needs.versions.outputs.base }}.deb
         zip -r9 release-artifacts/${{ github.event.repository.name }}-linux-${{ needs.versions.outputs.base }}.zip \
           ${{ github.event.repository.name }}-linux-${{ needs.versions.outputs.base }}
-        mv ${{ github.event.repository.name }}-windows-msvc-${{ needs.versions.outputs.base }}/${{ github.event.repository.name }}-${{ needs.versions.outputs.base }}.exe \
-          release-artifacts
-        mv ${{ github.event.repository.name }}-macOS-${{ needs.versions.outputs.base }}/${{ github.event.repository.name }}-${{ needs.versions.outputs.base }}.dmg \
-          release-artifacts
+        mv ${{ github.event.repository.name }}-windows-msvc-${{ needs.versions.outputs.base }}/ioq3-${{ needs.versions.outputs.base }}.exe \
+          release-artifacts/${{ github.event.repository.name }}-${{ needs.versions.outputs.base }}.exe
+        mv ${{ github.event.repository.name }}-macOS-${{ needs.versions.outputs.base }}/ioq3-${{ needs.versions.outputs.base }}.dmg \
+          release-artifacts/${{ github.event.repository.name }}-${{ needs.versions.outputs.base }}.dmg
     - name: Publish Release Artifacts
       uses: softprops/action-gh-release@v1
       with:
         tag_name: ${{ github.ref }}
-        name: Release ${{ needs.versions.outputs.base }}
+        name: Quake III Arena Dreamcast (ioq3-dc) ${{ needs.versions.outputs.base }}
         files: release-artifacts/*
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

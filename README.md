@@ -1,4 +1,55 @@
-![Build](https://github.com/ioquake/ioq3/workflows/Build/badge.svg)
+# ioq3-dc: Quake III Arena Dreamcast on ioquake3
+
+[![Build](https://github.com/Mayo1970/ioq3-dc/actions/workflows/build.yml/badge.svg)](https://github.com/Mayo1970/ioq3-dc/actions/workflows/build.yml)
+
+This project runs the Sega Dreamcast version of _Quake III Arena_ on modern
+computers. It is a fork of [ioquake3](https://github.com/ioquake/ioq3). It is
+not the official ioquake3 project, and it does not run on a Dreamcast console.
+
+The game, cgame and ui modules come from a decompilation of the Dreamcast game.
+They replace the standard _Quake III Arena_ and _Team Arena_ modules, which this
+fork does not include.
+
+What is different from ioquake3:
+
+  * The Dreamcast menus, HUD, game rules and sound code (`code/dc`)
+  * Split screen for up to four local players
+  * Network protocol 43, the protocol of the Dreamcast version and of
+    Quake III Arena 1.16n
+  * The startup movies of the Dreamcast disc
+  * A twin-stick gamepad layout
+
+## Game data
+
+This project does not include game data. You need your own copy of the US
+Dreamcast disc (`MK-51061`) as a GDI image. There are two ways to make the
+`dcq3` game folder from it.
+
+**Online converter:** open <https://mayo1970.github.io/ioq3-dc/>, select the
+`.gdi` file and all of its track files, and download `dcq3.zip`. The conversion
+runs in your browser. No file leaves your computer.
+
+**Python script:** run this command:
+
+    python code/dc/tools/dc_extract.py path/to/disc.gdi path/to/ioquake3/dcq3
+
+Put `dcq3` in the folder that has the `ioquake3` program. The build also makes a
+`dcq3` folder with the game modules. Merge the two folders. Then start the game:
+
+    ioquake3 +set com_basegame dcq3 +set vm_game 0 +set vm_cgame 0 +set vm_ui 0 +set sv_pure 0 +set cl_renderer opengl1
+
+## Credits
+
+  * [ioquake3](https://github.com/ioquake/ioq3) and id Software: the engine.
+    See [Credits](#credits-1) for the ioquake3 contributors.
+  * [Lilium Arena Classic](https://github.com/clover-moe/lilium-arena-classic):
+    the network protocol 43 support is ported from this project.
+
+The rest of this file is the ioquake3 README. Some parts of it, such as
+_Team Arena_ and mod support, do not apply to this fork. To build this fork,
+clone `https://github.com/Mayo1970/ioq3-dc.git` in place of the ioquake3 address.
+
+# ioquake3 README
 
                    ,---------------------------------------.
                    |   _                     _       ____  |

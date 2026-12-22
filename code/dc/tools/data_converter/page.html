@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quake III Arena Dreamcast data converter</title>
+<style>
+	:root { color-scheme: dark; font-family: system-ui, sans-serif; }
+	body { margin: 0; background: #111; color: #ddd; }
+	main { max-width: 760px; margin: 0 auto; padding: 24px; }
+	h1 { font-size: 22px; margin: 0 0 4px; }
+	h2 { font-size: 16px; margin: 0 0 4px; }
+	p, li { line-height: 1.45; }
+	.muted { color: #999; font-size: 14px; }
+	fieldset { border: 1px solid #333; border-radius: 6px; margin: 16px 0; padding: 12px 16px; }
+	legend { padding: 0 6px; font-weight: 600; }
+	input[type=file] { display: block; margin: 8px 0; max-width: 100%; }
+	button, .download { font: inherit; padding: 8px 18px; border-radius: 4px; border: 0; background: #e8b100; color: #111; font-weight: 600; cursor: pointer; }
+	button:disabled { background: #555; color: #999; cursor: default; }
+	.download { display: inline-block; text-decoration: none; }
+	.download:not([href]) { background: #555; color: #999; cursor: default; }
+	progress { width: 100%; height: 14px; margin-top: 12px; }
+	#log { background: #000; border: 1px solid #333; border-radius: 4px; padding: 10px; height: 200px; overflow: auto; font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; margin-top: 12px; }
+	.err { color: #ff6b6b; } .ok { color: #7bd88f; }
+	pre { background: #000; border: 1px solid #333; border-radius: 4px; padding: 10px; overflow: auto; font-size: 13px; }
+	#check { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+	<h1>Quake III Arena Dreamcast data converter</h1>
+	<p class="muted">Makes the <code>dcq3</code> game folder from your own Dreamcast disc image of Quake III Arena. Everything runs in this browser tab. No file leaves your computer.</p>
+
+	<fieldset>
+		<legend>1. Select the disc image</legend>
+		<p class="muted">You need the US release, <code>MK-51061</code> V0.800, as a GDI image. Select the <code>.gdi</code> file together with all of its track files (<code>.bin</code> and <code>.raw</code>). CDI and CHD files do not work.</p>
+		<input type="file" id="disc" multiple accept=".gdi,.bin,.raw,.iso" aria-label="Disc image files">
+	</fieldset>
+
+	<fieldset>
+		<legend>2. Convert</legend>
+		<button id="go">Convert</button>
+		<p class="muted">This can take a minute.</p>
+		<progress id="bar" value="0" max="1" aria-label="Conversion progress"></progress>
+		<div id="log" role="log"></div>
+	</fieldset>
+
+	<fieldset>
+		<legend>3. Download the ZIP file</legend>
+		<div id="check" role="status"></div>
+		<p>The ZIP file has the <code>dcq3</code> folder with the levels, models, sounds, music and movies.</p>
+		<a class="download" id="zip" download="dcq3.zip">Download dcq3.zip</a>
+	</fieldset>
+
+	<fieldset>
+		<legend>4. Add it to the game</legend>
+		<p>Unzip it into the folder that has the <code>ioquake3</code> program. If there is already a <code>dcq3</code> folder, merge the two and keep the files that are there.</p>
+<pre>ioquake3.exe
+dcq3/
+  default.cfg
+  *.pk3
+  music/
+  video/
+  ...</pre>
+	</fieldset>
+
+</main>
+
+<script>
+"use strict";
+const workerSource = /*WORKER*/"";
+const $ = (id) => document.getElementById(id);
+
+function log(message, cls) {
+	const line = document.createElement("div");
+	if (cls) line.className = cls;
+	line.textContent = message;
+	$("log").appendChild(line);
+	$("log").scrollTop = $("log").scrollHeight;
+}
+
+function showCheck({ filesMatch, musicMatch }) {
+	const ok = filesMatch && musicMatch;
+	$("check").className = ok ? "ok" : "err";
+	$("check").textContent = ok ? "CHECKSUM OK" : filesMatch
+		? "The game files are OK. The music tracks are different from the known disc image."
+		: "CHECKSUM FAIL. Please check your copy";
+}
+
+function offer(id, blob) {
+	const link = $(id);
+	link.href = URL.createObjectURL(blob);
+	link.textContent = `Download ${link.download} (${(blob.size / 1048576).toFixed(0)} MB)`;
+}
+
+function withdraw(id) {
+	const link = $(id);
+	if (link.href) URL.revokeObjectURL(link.href);
+	link.removeAttribute("href");
+	link.textContent = `Download ${link.download}`;
+}
+
+let worker;
+$("go").addEventListener("click", () => {
+	$("log").textContent = "";
+	$("check").textContent = "";
+	$("bar").value = 0;
+	withdraw("zip");
+	worker?.terminate();
+	const files = [...$("disc").files];
+	if (!files.length) {
+		log("Select the disc image first.", "err");
+		return;
+	}
+
+	$("go").disabled = true;
+	const fail = (message) => {
+		log(message, "err");
+		$("go").disabled = false;
+	};
+	const url = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
+	worker = new Worker(url);
+	worker.onerror = (event) => fail(event.message || "The converter stopped.");
+	worker.onmessage = ({ data }) => {
+		if (data.progress !== undefined) {
+			$("bar").value = data.progress;
+		} else if (data.line) {
+			log(data.line);
+		} else if (data.error) {
+			fail(data.error);
+		} else {
+			$("bar").value = 1;
+			showCheck(data);
+			offer("zip", data.zip);
+			log(`Done: ${data.done.files} disc files and ${data.done.tracks} music tracks. Download the ZIP file below.`, "ok");
+			$("go").disabled = false;
+		}
+	};
+	worker.postMessage(files);
+});
+</script>
+</body>
+</html>

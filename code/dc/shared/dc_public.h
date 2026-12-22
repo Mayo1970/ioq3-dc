@@ -4,6 +4,14 @@
 
 #include "../../game/bg_public.h"
 
+// Only the MSVC stdlib.h has these.
+#ifndef min
+#define min(a, b) ((a) < (b) ? (a) : (b))
+#endif
+#ifndef max
+#define max(a, b) ((a) > (b) ? (a) : (b))
+#endif
+
 #define EV_BULLET_HIT_FLESH 47
 #define EV_BULLET_HIT_WALL 48
 #define EV_MISSILE_HIT 49
