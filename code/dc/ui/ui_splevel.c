@@ -604,6 +604,8 @@ static void UI_SPLevelMenu_Init(int arg)
 {
     char *skin;
     char model[64];
+    int level = selectedLevel;
+    int first = firstLevel;
 
     fn_8c0af84c(Cvar_VariableString("name0"), 32, 11, playerName);
     trap_Cvar_VariableStringBuffer("model0", model, sizeof(model));
@@ -615,6 +617,12 @@ static void UI_SPLevelMenu_Init(int arg)
     }
     playerIcon = trap_R_RegisterShaderNoMip(va("models/players/%s/icon_%s", model, skin));
     UI_SPLevelMenu_SetupLevels();
+    // -1 = a layer above closed. The fade does that just before the match starts, so keep the selected level.
+    if (arg == -1 && level < numLevels) {
+        selectedLevel = level;
+        firstLevel = first;
+        levelLocked = levels[level].state == 1;
+    }
 }
 
 void fn_8c09e6f2(void)
