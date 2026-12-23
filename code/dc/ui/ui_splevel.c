@@ -134,6 +134,8 @@ static void UI_SPLevelMenu_StartServer(int arg)
         return;
     }
     DC_SetReturn(2);
+    // A multiplayer match without bots leaves this at 0, and then the match has no opponent and never ends.
+    trap_Cvar_SetValue("bot_enable", 1);
     trap_Cvar_SetValue("sv_maxclients", count);
     trap_Cmd_ExecuteText(EXEC_APPEND, va("spmap %s\n", map));
 }
