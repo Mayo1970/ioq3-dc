@@ -23,18 +23,18 @@ What is different from ioquake3:
 
 This project does not include game data. You need your own copy of the US
 Dreamcast disc (`MK-51061`) as a GDI image. There are two ways to make the
-`dcq3` game folder from it.
+`pak0.pk3` data file from it.
 
 **Online converter:** open <https://mayo1970.github.io/ioq3-dc/>, select the
-`.gdi` file and all of its track files, and download `dcq3.zip`. The conversion
+`.gdi` file and all of its track files, and download `pak0.pk3`. The conversion
 runs in your browser. No file leaves your computer.
 
 **Python script:** run this command:
 
     python code/dc/tools/dc_extract.py path/to/disc.gdi path/to/ioquake3/dcq3
 
-Put `dcq3` in the folder that has the `ioquake3` program. The build also makes a
-`dcq3` folder with the game modules. Merge the two folders. Then start the game:
+The build makes a `dcq3` folder with the game modules, next to the `ioquake3`
+program. Put `pak0.pk3` in that folder. Then start the game:
 
     ioquake3 +set com_basegame dcq3 +set vm_game 0 +set vm_cgame 0 +set vm_ui 0 +set sv_pure 0 +set cl_renderer opengl1
 

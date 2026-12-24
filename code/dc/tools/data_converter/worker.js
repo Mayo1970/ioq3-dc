@@ -1,7 +1,7 @@
 /* Browser version of dc_extract.py; a change to the output there needs the same change here.
  * make_converter.mjs puts the constants shaderTube, defaultConfig and knownDisc before this code. */
 const DATA_TRACKS = [3, 20], MUSIC_FIRST = 4, MUSIC_LAST = 19;
-const PREFIX = 'QUAKE3/BASEQ3/', MOVIES = 'QUAKE3/INTRO/', GAME = 'dcq3/';
+const PREFIX = 'QUAKE3/BASEQ3/', MOVIES = 'QUAKE3/INTRO/';
 const SECTOR = 2048, CHUNK = 4 << 20;
 const encoder = new TextEncoder(), latin1 = new TextDecoder('latin1');
 
@@ -88,7 +88,7 @@ function packZip(entries) {
     end.setUint16(10, entries.length, true);
     end.setUint32(12, centralSize, true);
     end.setUint32(16, at, true);
-    return new Blob([...parts, ...central, end], {type: 'application/zip'});
+    return new Blob([...parts, ...central, end], {type: 'application/octet-stream'});
 }
 
 async function openDisc(selected) {
@@ -169,25 +169,23 @@ async function fixShaders(entries) {
 }
 
 // The disc keeps some models only as name_1.md3 or name_2.md3; ioquake3 crashes on the empty levels.
-function fillLods(paks) {
-    const models = new Map(), out = [];
-    for (const pak of [...paks.keys()].sort()) {
-        for (const entry of paks.get(pak)) {
-            const m = /^(.+?)(?:_([12]))?\.md3$/.exec(entry.name.toLowerCase());
-            if (!m) continue;
-            if (!models.has(m[1])) models.set(m[1], new Map());
-            models.get(m[1]).set(+(m[2] ?? 0), entry);
-        }
+function fillLods(files) {
+    const models = new Map();
+    for (const name of files.keys()) {
+        const m = /^(.+?)(?:_([12]))?\.md3$/.exec(name);
+        if (!m) continue;
+        if (!models.has(m[1])) models.set(m[1], new Map());
+        models.get(m[1]).set(+(m[2] ?? 0), name);
     }
-    for (const base of [...models.keys()].sort()) {
-        const lods = models.get(base), levels = [...lods.keys()];
+    for (const [base, lods] of models) {
+        const levels = [...lods.keys()];
         for (let lod = 0; lod < Math.max(...levels); ++lod) {
             if (lods.has(lod)) continue;
             const near = [...levels].sort((a, b) => Math.abs(a - lod) - Math.abs(b - lod) || a - b)[0];
-            out.push({...lods.get(near), name: lod ? `${base}_${lod}.md3` : `${base}.md3`});
+            const name = lod ? `${base}_${lod}.md3` : `${base}.md3`;
+            files.set(name, {...files.get(lods.get(near)), name});
         }
     }
-    return out;
 }
 
 function wavHeader(length) {
@@ -216,7 +214,12 @@ async function convert(selected) {
     let done = 0, bots = false;
     const progress = size => postMessage({progress: (done += size) / total});
 
-    const entries = [stored('default.cfg', encoder.encode(defaultConfig))], paks = new Map();
+    const archives = new Map(), hud = new Map(), loose = new Map();
+    const put = (layer, entries) => entries.forEach(entry => {
+        const name = entry.name.toLowerCase();
+        layer.set(name, {...entry, name});
+    });
+    put(loose, [stored('default.cfg', encoder.encode(defaultConfig))]);
     const crcs = {files: {}, music: {}};
     postMessage({line: `Extracting ${files.length} game files...`});
     for (const {name, lba, size} of files) {
@@ -224,9 +227,9 @@ async function convert(selected) {
         crcs.files[name] = hex(crc);
         progress(size);
         // A Blob lets the browser move the data out of memory.
-        const add = (path, from = data, sum = crc) => entries.push(stored(path, new Blob([from]), sum));
+        const add = path => put(loose, [stored(path, new Blob([data]), crc)]);
         if (name.startsWith(MOVIES)) {
-            add(`video/${name.slice(MOVIES.length).toLowerCase()}`);
+            add(`video/${name.slice(MOVIES.length)}`);
             continue;
         }
         const rel = name.slice(PREFIX.length).toLowerCase();
@@ -234,25 +237,17 @@ async function convert(selected) {
             add(rel);
             continue;
         }
-        // Three HUD icons also exist in the level archives. The HUD copy must win.
-        const pak = (rel === 'cgame/gfx_main.zip' ? 'z_' : '') + rel.slice(0, -4).replaceAll('/', '_') + '.pk3';
         const items = readZip(data);
-        paks.set(pak, items);
         if (rel.endsWith('/aas.zip') && !bots) {
-            const inner = await unpack(items.find(item => item.name === 'botfiles/botfiles.zip'));
-            paks.set('botfiles.pk3', readZip(inner));
-            add('botfiles.pk3', inner, crc32(inner));
+            put(archives, readZip(await unpack(items.find(item => item.name === 'botfiles/botfiles.zip'))));
             bots = true;
         }
-        if (rel === 'system/system.zip') {
-            const fixed = await readBytes(packZip(await fixShaders(items)));
-            add(pak, fixed, crc32(fixed));
-        } else {
-            add(pak);
-        }
+        put(rel === 'cgame/gfx_main.zip' ? hud : archives, rel === 'system/system.zip' ? await fixShaders(items) : items);
     }
-    const fill = await readBytes(packZip(fillLods(paks)));
-    entries.push(stored('models_lod_fill.pk3', fill));
+    // Some names exist twice with different data: the HUD icons win over the level archives, and loose files win over both.
+    const merged = new Map([...archives, ...hud, ...loose]);
+    fillLods(merged);
+    const entries = [...merged.values()];
 
     postMessage({line: `Adding ${disc.music.length} music tracks...`});
     for (const {number, file} of disc.music) {
@@ -272,7 +267,7 @@ async function convert(selected) {
     const same = kind => Object.entries(knownDisc[kind]).every(([name, crc]) => crcs[kind][name] === crc);
     postMessage({
         done: {files: files.length, tracks: disc.music.length}, crcs, filesMatch: same('files'), musicMatch: same('music'),
-        zip: packZip(entries.map(entry => ({...entry, name: GAME + entry.name}))),
+        pak: packZip(entries),
     });
 }
 

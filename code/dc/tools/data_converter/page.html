@@ -29,7 +29,7 @@
 <body>
 <main>
 	<h1>Quake III Arena Dreamcast data converter</h1>
-	<p class="muted">Makes the <code>dcq3</code> game folder from your own Dreamcast disc image of Quake III Arena. Everything runs in this browser tab. No file leaves your computer.</p>
+	<p class="muted">Makes the <code>pak0.pk3</code> game data file from your own Dreamcast disc image of Quake III Arena. Everything runs in this browser tab. No file leaves your computer.</p>
 
 	<fieldset>
 		<legend>1. Select the disc image</legend>
@@ -46,21 +46,18 @@
 	</fieldset>
 
 	<fieldset>
-		<legend>3. Download the ZIP file</legend>
+		<legend>3. Download the data file</legend>
 		<div id="check" role="status"></div>
-		<p>The ZIP file has the <code>dcq3</code> folder with the levels, models, sounds, music and movies.</p>
-		<a class="download" id="zip" download="dcq3.zip">Download dcq3.zip</a>
+		<p>The <code>pak0.pk3</code> file has the levels, models, sounds, music and movies.</p>
+		<a class="download" id="pak" download="pak0.pk3">Download pak0.pk3</a>
 	</fieldset>
 
 	<fieldset>
 		<legend>4. Add it to the game</legend>
-		<p>Unzip it into the folder that has the <code>ioquake3</code> program. If there is already a <code>dcq3</code> folder, merge the two and keep the files that are there.</p>
+		<p>Put it in the <code>dcq3</code> folder, next to the <code>ioquake3</code> program. Do not unzip it.</p>
 <pre>ioquake3.exe
 dcq3/
-  default.cfg
-  *.pk3
-  music/
-  video/
+  pak0.pk3
   ...</pre>
 	</fieldset>
 
@@ -105,7 +102,7 @@ $("go").addEventListener("click", () => {
 	$("log").textContent = "";
 	$("check").textContent = "";
 	$("bar").value = 0;
-	withdraw("zip");
+	withdraw("pak");
 	worker?.terminate();
 	const files = [...$("disc").files];
 	if (!files.length) {
@@ -131,8 +128,8 @@ $("go").addEventListener("click", () => {
 		} else {
 			$("bar").value = 1;
 			showCheck(data);
-			offer("zip", data.zip);
-			log(`Done: ${data.done.files} disc files and ${data.done.tracks} music tracks. Download the ZIP file below.`, "ok");
+			offer("pak", data.pak);
+			log(`Done: ${data.done.files} disc files and ${data.done.tracks} music tracks. Download pak0.pk3 below.`, "ok");
 			$("go").disabled = false;
 		}
 	};

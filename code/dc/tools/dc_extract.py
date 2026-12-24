@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the QUAKE3/BASEQ3 files of your own US Dreamcast disc into an ioquake3 game folder.
+"""Pack the game data of your own US Dreamcast disc into pak0.pk3 in an ioquake3 game folder.
 Usage: dc_extract.py path/to/disc.gdi path/to/ioquake3/dcq3"""
 import io
 import re
@@ -106,90 +106,87 @@ def walk(tracks):
                 yield name, *(int.from_bytes(row[i:i + 4], 'little') for i in (2, 10))
 
 
-def write_shaders(path, data):
+def unzip(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return {name.lower(): z.read(name) for name in z.namelist()}
+
+
+def fix_shaders(files):
     # ioquake3 only loads *.shader files from scripts/.
-    with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as dst:
-        for item in src.infolist():
-            name, body = item.filename, src.read(item)
-            if name.lower() == 'scripts/shaders.txt':
-                # ioquake3 rejects a shader with this keyword; its 2D drawing skips the depth test anyway.
-                name, body = 'scripts/shaders.shader', re.sub(rb'(?im)^[ \t]*nodepthtest[ \t]*\r?$', b'', body) + TUBE
-            dst.writestr(name, body)
-            if name.lower() == 'ui/font3.pvr':
-                # The engine console font; the disc only has it under the menu name.
-                dst.writestr('gfx/2d/bigchars.pvr', body)
+    body = files.pop('scripts/shaders.txt')
+    # ioquake3 rejects a shader with this keyword; its 2D drawing skips the depth test anyway.
+    files['scripts/shaders.shader'] = re.sub(rb'(?im)^[ \t]*nodepthtest[ \t]*\r?$', b'', body) + TUBE
+    # The engine console font; the disc only has it under the menu name.
+    files['gfx/2d/bigchars.pvr'] = files['ui/font3.pvr']
 
 
-def write_music(gdi, out):
+def fill_lods(files):
+    # The disc keeps some models only as name_1.md3 or name_2.md3; ioquake3 crashes on the empty levels.
+    models = {}
+    for name in files:
+        m = re.fullmatch(r'(.+?)(?:_([12]))?\.md3', name)
+        if m:
+            models.setdefault(m[1], {})[int(m[2] or 0)] = name
+    count = 0
+    for base, lods in models.items():
+        for lod in range(max(lods)):
+            if lod not in lods:
+                near = lods[min(lods, key=lambda n: (abs(n - lod), n))]
+                files[f'{base}_{lod}.md3' if lod else f'{base}.md3'] = files[near]
+                count += 1
+    return count
+
+
+def write_music(gdi, pak):
     for line in gdi.read_text(encoding='utf-8-sig').splitlines()[1:]:
         fields = shlex.split(line)
         if not fields or int(fields[0]) not in MUSIC_TRACKS:
             continue
-        path = out / 'music' / f'track{int(fields[0]) - 3:02d}.wav'
-        path.parent.mkdir(exist_ok=True)
-        with wave.open(str(path), 'wb') as w:
+        track = io.BytesIO()
+        with wave.open(track, 'wb') as w:
             w.setparams((2, 2, 44100, 0, 'NONE', ''))
             w.writeframes((gdi.parent / fields[4]).read_bytes())
-
-
-def fill_lods(out):
-    # The disc keeps some models only as name_1.md3 or name_2.md3; ioquake3 crashes on the empty levels.
-    models = {}
-    for pak in sorted(out.glob('*.pk3')):
-        with zipfile.ZipFile(pak) as z:
-            for name in z.namelist():
-                m = re.fullmatch(r'(.+?)(?:_([12]))?\.md3', name.lower())
-                if m:
-                    models.setdefault(m[1], {})[int(m[2] or 0)] = (pak, name)
-    count = 0
-    with zipfile.ZipFile(out / 'models_lod_fill.pk3', 'w', zipfile.ZIP_DEFLATED) as dst:
-        for base, lods in sorted(models.items()):
-            for lod in range(max(lods)):
-                if lod in lods:
-                    continue
-                pak, name = lods[min(lods, key=lambda n: (abs(n - lod), n))]
-                with zipfile.ZipFile(pak) as src:
-                    dst.writestr(f'{base}_{lod}.md3' if lod else f'{base}.md3', src.read(name))
-                count += 1
-    return count
+        pak.writestr(f'music/track{int(fields[0]) - 3:02d}.wav', track.getvalue())
 
 
 def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
-    tracks, out = read_tracks(Path(sys.argv[1])), Path(sys.argv[2])
-    out.mkdir(parents=True, exist_ok=True)
-    (out / 'models_lod_fill.pk3').unlink(missing_ok=True)
-    (out / 'default.cfg').write_text(CONFIG, newline='\n')
-    write_music(Path(sys.argv[1]), out)
+    gdi, out = Path(sys.argv[1]), Path(sys.argv[2])
+    tracks = read_tracks(gdi)
+    archives, hud, loose, movies = {}, {}, {'default.cfg': CONFIG.encode()}, {}
     count, bots = 0, False
     for name, lba, size in walk(tracks):
         if name.startswith(MOVIES) and name.endswith('.SFD'):
-            path = out / 'video' / name[len(MOVIES):].lower()
-            path.parent.mkdir(exist_ok=True)
-            path.write_bytes(extent(tracks, lba, size))
-            count += 1
-            continue
-        if not name.startswith(PREFIX):
-            continue
-        rel, data = name[len(PREFIX):].lower(), extent(tracks, lba, size)
-        if rel.endswith('.zip'):
-            # Three HUD icons also exist in the level archives. The HUD copy must win.
-            pak = rel[:-4].replace('/', '_') + '.pk3'
-            path = out / ('z_' + pak if rel == 'cgame/gfx_main.zip' else pak)
-            if rel.endswith('/aas.zip') and not bots:
-                with zipfile.ZipFile(io.BytesIO(data)) as z:
-                    (out / 'botfiles.pk3').write_bytes(z.read('botfiles/botfiles.zip'))
-                bots = True
+            movies['video/' + name[len(MOVIES):].lower()] = extent(tracks, lba, size)
+        elif name.startswith(PREFIX):
+            rel, data = name[len(PREFIX):].lower(), extent(tracks, lba, size)
+            if rel.endswith('.zip'):
+                files = unzip(data)
+                if rel.endswith('/aas.zip') and not bots:
+                    archives.update(unzip(files['botfiles/botfiles.zip']))
+                    bots = True
+                if rel == 'system/system.zip':
+                    fix_shaders(files)
+                (hud if rel == 'cgame/gfx_main.zip' else archives).update(files)
+            else:
+                loose[rel] = data
         else:
-            path = out / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if rel == 'system/system.zip':
-            write_shaders(path, data)
-        else:
-            path.write_bytes(data)
+            continue
         count += 1
-    print(f'{count} disc files written to {out}, {fill_lods(out)} model levels filled')
+    # Some names exist twice with different data: the HUD icons win over the level archives, and loose files win over both.
+    files = {**archives, **hud, **loose}
+    filled = fill_lods(files)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / 'pak0.pk3'
+    with zipfile.ZipFile(path, 'w') as pak:
+        for name, body in sorted(files.items()):
+            pak.writestr(name, body, zipfile.ZIP_DEFLATED)
+        # Not compressed, because the engine streams these files.
+        for name, body in sorted(movies.items()):
+            pak.writestr(name, body)
+        write_music(gdi, pak)
+    print(f'{count} disc files written to {path}, {filled} model levels filled')
 
 
 if __name__ == '__main__':
